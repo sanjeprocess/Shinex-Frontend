@@ -51,7 +51,13 @@ export function payrollFromSummary(monthlyData: MonthlySummary, employee: any) {
   const dayOffDays = Math.max(0, Math.min(normalDays - nightNormalDays, Number(monthlyData.dayOffDays || 0)))
   const dayOffAmount = Math.round(dayOffDays * normalRate * 100) / 100
   const shownNormalDays = Math.round((normalDays - nightNormalDays - dayOffDays) * 100) / 100
-  const shownNormalAmount = Math.round((normalAmount - nightDayPay - dayOffAmount) * 100) / 100
+  // Additions whose type has "Add to Basic" ticked are shown inside the NORMAL amount, not under Other Additions;
+  // the gross, EPF and net stay as calculated
+  const basicAdditions = Math.min(totalAdditions, Math.round((monthlyData.additions || [])
+    .filter(a => a.addToBasic)
+    .reduce((sum, a) => sum + Number(a.amount || 0), 0) * 100) / 100)
+  const shownOtherAdditions = Math.round((totalAdditions - basicAdditions) * 100) / 100
+  const shownNormalAmount = Math.round((normalAmount - nightDayPay - dayOffAmount + basicAdditions) * 100) / 100
   const shownNightAmount = Math.round((nightAmount + nightDayPay) * 100) / 100
   const shownNightRate = nightNormalDays > 0 && nightDays > 0 ? Math.round(shownNightAmount / nightDays * 100) / 100 : nightRate
 
@@ -85,7 +91,7 @@ export function payrollFromSummary(monthlyData: MonthlySummary, employee: any) {
     // Shown on the pay sheet: days worked and every OT hour (normal and statutory holiday)
     workingDays: Number(monthlyData.attendance?.workingDays || 0),
     totalOtHours: Math.round((monthlyData.totalOtHours !== undefined ? Number(monthlyData.totalOtHours) : otHours + Number(monthlyData.statutoryOtHours || 0)) * 100) / 100,
-    totalAdditions,
+    totalAdditions: shownOtherAdditions,
     grossSalary,
     epf8,
     advance,
