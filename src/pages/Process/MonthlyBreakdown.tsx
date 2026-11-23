@@ -7,6 +7,12 @@ import { getMonthlySummary, type MonthlySummary } from '../../mocks/monthlySumma
 import { calculateSalary } from '../../services/salaryCalculationService'
 import { list as listBusinessCenters } from '../../mocks/businessCenters'
 import { reportYears } from '../../components/reports/ReportFilters'
+import { list as listCustomers } from '../../mocks/customers'
+import SearchablePlantSelect from '../../components/shared/SearchablePlantSelect'
+
+const plantKey = (code?: string) => (code || '').split(/\s|\//)[0].trim().toUpperCase()
+
+type PlantRow = { epfNo: string; name: string; plantCode: string; days: number; gross: number; deductions: number; net: number; failed?: boolean }
 
 const money = (value: number | undefined) => `LKR ${Number(value || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -19,6 +25,12 @@ export default function MonthlyBreakdown() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [businessCenters, setBusinessCenters] = useState<any[]>([])
+  // Employee-wise shows one pay advice; plant-wise lists every employee of a plant (or all plants)
+  const [viewMode, setViewMode] = useState<'employee' | 'plant'>('employee')
+  const [plantFilter, setPlantFilter] = useState('')
+  const [plants, setPlants] = useState<{ code: string; name: string }[]>([])
+  const [plantRows, setPlantRows] = useState<PlantRow[]>([])
+  const [plantLoading, setPlantLoading] = useState(false)
 
   const activeBc = localStorage.getItem('hsb_active_bc') || 'ALL'
   const cleanBc = activeBc && activeBc !== 'ALL' ? activeBc.split(' / ')[0].trim() : ''
@@ -32,7 +44,45 @@ export default function MonthlyBreakdown() {
 
   useEffect(() => {
     listEmployees(cleanBc).then(setEmployees).catch(console.error)
+    listCustomers(cleanBc).then(setPlants).catch(console.error)
   }, [activeBc])
+
+  const plantEmployees = employees.filter(emp => !plantFilter || plantKey(emp.plantCode) === plantKey(plantFilter))
+  const plantNameOf = (code?: string) => plants.find(p => plantKey(p.code) === plantKey(code))?.name || ''
+
+  // Plant-wise: the same monthly summary as the employee view, fetched for each employee (6 at a time)
+  async function loadPlantSummaries() {
+    setPlantLoading(true)
+    const targets = plantEmployees
+    const results: PlantRow[] = new Array(targets.length)
+    let next = 0
+    const worker = async () => {
+      while (next < targets.length) {
+        const index = next++
+        const emp = targets[index]
+        const base = { epfNo: emp.epfNo, name: `${emp.firstName || ''} ${emp.lastName || ''}`.trim(), plantCode: plantKey(emp.plantCode) }
+        try {
+          const data = await getMonthlySummary(emp.epfNo.trim(), year.trim(), month.trim())
+          results[index] = {
+            ...base,
+            days: Number(data.attendance?.workingDays ?? data.normalDays ?? 0),
+            gross: Number(data.grossSalary || 0),
+            deductions: Number(data.totalDeductions || 0),
+            net: Number(data.netSalary || 0)
+          }
+        } catch {
+          results[index] = { ...base, days: 0, gross: 0, deductions: 0, net: 0, failed: true }
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(6, targets.length) }, worker))
+    setPlantRows(results.filter(Boolean))
+    setPlantLoading(false)
+  }
+
+  useEffect(() => {
+    if (viewMode === 'plant') loadPlantSummaries()
+  }, [viewMode, plantFilter, year, month, employees.length])
 
   useEffect(() => {
     if (!epfNo) {
@@ -219,13 +269,36 @@ export default function MonthlyBreakdown() {
         </div>
       </div>
 
+      {/* View mode */}
+      <div className="flex items-center gap-2">
+        {(['employee', 'plant'] as const).map(mode => (
+          <button
+            key={mode}
+            onClick={() => setViewMode(mode)}
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${viewMode === mode ? 'bg-[#2F6F5E] text-white border-[#2F6F5E]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}`}
+          >
+            {mode === 'employee' ? 'Employee Wise' : 'Plant Wise (All Employees)'}
+          </button>
+        ))}
+      </div>
+
       {/* Period & Employee Selection */}
-      <section className="grid grid-cols-1 gap-3 rounded-2xl bg-white p-5 shadow-flat border border-slate-200 md:grid-cols-3">
+      <section className="grid grid-cols-1 gap-3 rounded-2xl bg-white p-5 shadow-flat border border-slate-200 md:grid-cols-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Select Employee ({employees.length} available)</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Plant</label>
+          <SearchablePlantSelect
+            value={plantFilter}
+            plants={plants}
+            placeholder="All plants (search by code or name)"
+            onChange={code => setPlantFilter(code)}
+          />
+        </div>
+
+        <div className={viewMode === 'plant' ? 'hidden' : ''}>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Select Employee ({plantEmployees.length} available)</label>
           <select value={epfNo} onChange={e => setEpfNo(e.target.value)} className="w-full form-input text-xs">
             <option value="">-- Choose Employee --</option>
-            {employees.map(emp => (
+            {plantEmployees.map(emp => (
               <option key={emp.epfNo} value={emp.epfNo}>
                 {emp.epfNo} - {emp.firstName} {emp.lastName || ''} ({emp.plantCode || 'No Plant'})
               </option>
@@ -252,10 +325,66 @@ export default function MonthlyBreakdown() {
         </div>
       </section>
 
-      {loading && <div className="rounded-2xl bg-white p-8 text-center text-slate-500 shadow-flat border">Calculating monthly payroll summary...</div>}
-      {error && <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-700 border border-red-200">{error}</div>}
+      {viewMode === 'plant' && (
+        <div className="bg-white rounded-2xl shadow-flat border border-slate-200 overflow-hidden">
+          <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
+              {plantFilter ? `${plantKey(plantFilter)} - ${plantNameOf(plantFilter)}` : 'All Plants'} · {month}/{year} · {plantRows.length} employees
+            </h3>
+            <span className="text-[11px] text-slate-500">Click an employee to open the full pay advice</span>
+          </div>
+          {plantLoading ? (
+            <div className="p-8 text-center text-slate-500 text-sm">Calculating monthly summaries for {plantEmployees.length} employees...</div>
+          ) : plantRows.length === 0 ? (
+            <div className="p-8 text-center text-slate-500 text-sm">No employees for this plant.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 text-slate-600 font-semibold border-b">
+                  <tr>
+                    <th className="px-4 py-2.5">EPF No</th>
+                    <th className="px-4 py-2.5">Employee</th>
+                    <th className="px-4 py-2.5">Plant</th>
+                    <th className="px-4 py-2.5 text-center">Days</th>
+                    <th className="px-4 py-2.5 text-right">Gross Salary</th>
+                    <th className="px-4 py-2.5 text-right">Total Deductions</th>
+                    <th className="px-4 py-2.5 text-right">Net Salary</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {plantRows.map(row => (
+                    <tr
+                      key={row.epfNo}
+                      onClick={() => { setEpfNo(row.epfNo); setViewMode('employee') }}
+                      className="hover:bg-emerald-50/60 cursor-pointer"
+                    >
+                      <td className="px-4 py-2 font-mono font-semibold text-[#2F6F5E]">{row.epfNo}</td>
+                      <td className="px-4 py-2 font-medium text-slate-800">{row.name}</td>
+                      <td className="px-4 py-2 text-slate-600">{row.plantCode}{plantNameOf(row.plantCode) ? ` - ${plantNameOf(row.plantCode)}` : ''}</td>
+                      <td className="px-4 py-2 text-center font-mono">{row.failed ? '—' : row.days}</td>
+                      <td className="px-4 py-2 text-right font-mono text-emerald-800">{row.failed ? 'Not available' : money(row.gross)}</td>
+                      <td className="px-4 py-2 text-right font-mono text-rose-700">{row.failed ? '' : money(row.deductions)}</td>
+                      <td className="px-4 py-2 text-right font-mono font-bold text-[#2F6F5E]">{row.failed ? '' : money(row.net)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-emerald-50/60 font-bold border-t-2 border-emerald-200">
+                    <td className="px-4 py-2.5" colSpan={3}>Total</td>
+                    <td className="px-4 py-2.5 text-center font-mono">{plantRows.reduce((sum, r) => sum + r.days, 0)}</td>
+                    <td className="px-4 py-2.5 text-right font-mono">{money(plantRows.reduce((sum, r) => sum + r.gross, 0))}</td>
+                    <td className="px-4 py-2.5 text-right font-mono">{money(plantRows.reduce((sum, r) => sum + r.deductions, 0))}</td>
+                    <td className="px-4 py-2.5 text-right font-mono">{money(plantRows.reduce((sum, r) => sum + r.net, 0))}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
-      {summary && !loading && (
+      {viewMode === 'employee' && loading && <div className="rounded-2xl bg-white p-8 text-center text-slate-500 shadow-flat border">Calculating monthly payroll summary...</div>}
+      {viewMode === 'employee' && error && <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-700 border border-red-200">{error}</div>}
+
+      {viewMode === 'employee' && summary && !loading && (
         <div className="space-y-6">
           {/* Multi-plant Split Banner (Feature 7) */}
           {summary.plantsWorked && summary.plantsWorked.length > 0 && (

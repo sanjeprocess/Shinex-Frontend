@@ -83,11 +83,8 @@ export const create = async (r: DeductionType): Promise<DeductionType> => {
     other: r.addOther ? 'Y' : 'N',
     businessCenter: bc
   };
-  try {
-    await api.post('/deduction-types', payload);
-  } catch (err) {
-    console.warn('API create deduction fallback', err);
-  }
+  // A failed save must reach the page so it does not report "saved"
+  await api.post('/deduction-types', payload);
   return { ...r, businessCenter: bc };
 };
 
@@ -107,11 +104,7 @@ export const update = async (code: string, patch: Partial<DeductionType>): Promi
     other: patch.addOther ? 'Y' : 'N',
     businessCenter: bc
   };
-  try {
-    await api.put('/deduction-types/' + encodeURIComponent(code), payload);
-  } catch (err) {
-    console.warn('API update deduction fallback', err);
-  }
+  await api.put('/deduction-types/' + encodeURIComponent(code), payload);
   return { code, ...patch, businessCenter: bc } as DeductionType;
 };
 

@@ -18,6 +18,15 @@ import {
 
 const money = (val: number | undefined) => `LKR ${Number(val || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}` }
+const monthsAhead = (count: number) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + count); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}` }
+const monthStart = (ym: string) => `${ym.slice(0, 7)}-01`
+const monthEnd = (ym: string) => {
+  const [y, m] = ym.slice(0, 7).split('-').map(Number)
+  return `${y}-${pad2(m)}-${pad2(new Date(y, m, 0).getDate())}`
+}
+
 export default function DeductionTransactionsPage() {
   const [rows, setRows] = useState<DeductionTransaction[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -32,11 +41,13 @@ export default function DeductionTransactionsPage() {
   const activeBc = localStorage.getItem('hsb_active_bc') || 'ALL';
   const cleanBc = activeBc && activeBc !== 'ALL' ? activeBc.split(' / ')[0].trim() : '';
 
+  // Start / end are picked as a month (YYYY-MM): saved as the first day of the start month
+  // and the last day of the end month
   const initialForm = {
     epfNo: '',
     didCode: '',
-    startDate: new Date().toISOString().slice(0, 10),
-    endDate: new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10),
+    startDate: thisMonth(),
+    endDate: monthsAhead(5),
     totalAmount: 0,
     monthlyCut: 0,
     status: 'Active' as 'Active' | 'Completed',
@@ -79,8 +90,8 @@ export default function DeductionTransactionsPage() {
   function handleOpenAdd() {
     setForm({
       ...initialForm,
-      startDate: new Date().toISOString().slice(0, 10),
-      endDate: new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10)
+      startDate: thisMonth(),
+      endDate: monthsAhead(5)
     });
     setIsEditing(false);
     setEditingId(null);
@@ -92,8 +103,8 @@ export default function DeductionTransactionsPage() {
     setForm({
       epfNo: item.epfNo || '',
       didCode: item.didCode || '',
-      startDate: item.startDate || '',
-      endDate: item.endDate || '',
+      startDate: (item.startDate || '').slice(0, 7),
+      endDate: (item.endDate || '').slice(0, 7),
       totalAmount: item.totalAmount || 0,
       monthlyCut: item.monthlyCut || 0,
       status: item.status || 'Active',
@@ -120,10 +131,10 @@ export default function DeductionTransactionsPage() {
     const errs: Record<string, string> = {};
     if (!form.epfNo.trim()) errs.epfNo = 'Employee is required';
     if (!form.didCode.trim()) errs.didCode = 'Deduction type is required';
-    if (!form.startDate) errs.startDate = 'Start date is required';
-    if (!form.endDate) errs.endDate = 'End date is required';
+    if (!form.startDate) errs.startDate = 'Start month is required';
+    if (!form.endDate) errs.endDate = 'End month is required';
     if (form.startDate && form.endDate && form.startDate > form.endDate) {
-      errs.endDate = 'End date must be after start date';
+      errs.endDate = 'End month must not be before the start month';
     }
     if (form.totalAmount <= 0) errs.totalAmount = 'Total amount must be greater than 0';
     if (form.monthlyCut <= 0) errs.monthlyCut = 'Monthly cut must be greater than 0';
@@ -153,8 +164,8 @@ export default function DeductionTransactionsPage() {
           deductionName: master?.name || form.didCode,
           isLoan: master?.isLoan || false,
           isUniform: master?.isUniform || false,
-          startDate: form.startDate,
-          endDate: form.endDate,
+          startDate: monthStart(form.startDate),
+          endDate: monthEnd(form.endDate),
           totalAmount: Number(form.totalAmount),
           monthlyCut: Number(form.monthlyCut),
           status: form.status,
@@ -170,8 +181,8 @@ export default function DeductionTransactionsPage() {
           isLoan: master?.isLoan || false,
           isUniform: master?.isUniform || false,
           businessCenter: emp?.businessCenter || (cleanBc && cleanBc !== 'ALL' ? cleanBc : '001'),
-          startDate: form.startDate,
-          endDate: form.endDate,
+          startDate: monthStart(form.startDate),
+          endDate: monthEnd(form.endDate),
           totalAmount: Number(form.totalAmount),
           monthlyCut: Number(form.monthlyCut),
           status: form.status,
@@ -359,8 +370,8 @@ export default function DeductionTransactionsPage() {
                       </td>
 
                       <td className="px-4 py-3 font-mono text-slate-600">
-                        <div className="text-[11px]">{row.startDate}</div>
-                        <div className="text-[10px] text-slate-400">to {row.endDate}</div>
+                        <div className="text-[11px]">{(row.startDate || '').slice(0, 7)}</div>
+                        <div className="text-[10px] text-slate-400">to {(row.endDate || '').slice(0, 7)}</div>
                       </td>
 
                       <td className="px-4 py-3 text-right font-mono font-semibold text-slate-800">
@@ -508,10 +519,10 @@ export default function DeductionTransactionsPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Start Date <span className="text-red-500">*</span>
+                  Start Month <span className="text-red-500">*</span>
                 </label>
                 <input
-                  type="date"
+                  type="month"
                   value={form.startDate}
                   onChange={e => setForm(prev => ({ ...prev, startDate: e.target.value }))}
                   className={`w-full form-input text-xs ${errors.startDate ? 'border-red-300 ring-2 ring-red-100' : ''}`}
@@ -521,10 +532,10 @@ export default function DeductionTransactionsPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  End Date <span className="text-red-500">*</span>
+                  End Month <span className="text-red-500">*</span>
                 </label>
                 <input
-                  type="date"
+                  type="month"
                   value={form.endDate}
                   onChange={e => setForm(prev => ({ ...prev, endDate: e.target.value }))}
                   className={`w-full form-input text-xs ${errors.endDate ? 'border-red-300 ring-2 ring-red-100' : ''}`}

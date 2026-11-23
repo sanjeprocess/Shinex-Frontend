@@ -8,6 +8,7 @@ export type TransactionAddition = {
   everyMonth: string | boolean | null;
   addMonth: number;
   addYear: string;
+  addDays?: number | null;     // days for per-day additions (Day Off)
 };
 
 export const list = async (businessCenter?: string): Promise<TransactionAddition[]> => {
@@ -24,7 +25,8 @@ export const list = async (businessCenter?: string): Promise<TransactionAddition
         addAmount: a.addAmount || 0,
         everyMonth: a.everyMonth,
         addMonth: Number(a.addMonth),
-        addYear: String(a.addYear || '')
+        addYear: String(a.addYear || ''),
+        addDays: a.addDays != null ? Number(a.addDays) : null
       }));
     }
   } catch (err) {

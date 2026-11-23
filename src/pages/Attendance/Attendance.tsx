@@ -584,9 +584,6 @@ function StagedRowDetails({ row, edits, employeeOptions, plantOptions, plants, s
             <input type="checkbox" checked={isHalf} onChange={e => edits.setHalfDay(e.target.checked)} /> Half Day
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
-            <input type="checkbox" checked={row.dayOff === 'Y'} onChange={e => edits.update({ dayOff: e.target.checked ? 'Y' : 'N' })} /> Day Off
-          </label>
-          <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={row.lateAllowNo === 'Y'} onChange={e => edits.update({ lateAllowNo: e.target.checked ? 'Y' : 'N' })} /> Not Allow Late
           </label>
         </div>
@@ -3330,10 +3327,6 @@ export default function AttendancePage() {
               <div className="col-span-2 flex items-center justify-between p-1 bg-white border rounded">
                 <span className="text-slate-600 font-medium">Sunday Poya</span>
                 <Toggle checked={isSundayPoya} onChange={handleSundayPoyaChange} />
-              </div>
-              <div className="col-span-2 flex items-center justify-between p-1 bg-white border rounded">
-                <span className="text-slate-600 font-medium">Day Off <span className="text-[10px] text-slate-400">(paid at the basic day rate)</span></span>
-                <Toggle checked={form.dayOff === 'Y'} onChange={checked => setForm(prev => ({ ...prev, dayOff: checked ? 'Y' : 'N' }))} />
               </div>
               {isSundayPoya && (
                 <div className="col-span-2">

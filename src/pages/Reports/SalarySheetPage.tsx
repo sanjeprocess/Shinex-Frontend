@@ -22,6 +22,7 @@ const NUMBER_COLUMNS: Array<{ key: string; header: string; digits?: number }> = 
   { key: 'otRate', header: 'OT Rate' },
   { key: 'otTotal', header: 'OT Total' },
   { key: 'performanceAllowance', header: 'Performance Allow' },
+  { key: 'dayOffAllowance', header: 'Day Off' },
   { key: 'transportAllowance', header: 'Transport Allow' },
   { key: 'attendanceAllowance', header: 'Att. Allowance' },
   { key: 'otherAdditions', header: 'Other Ad' },
@@ -94,6 +95,39 @@ export default function SalarySheetPage() {
     '',
   ] : undefined
 
+  // Carder summary: employees working at the plant (from attendance) against the plant's assigned work days
+  const workDays = (row: SheetRow) => Number(row.shift1Days || 0) + Number(row.shift2Days || 0) + Number(row.poyaDays || 0)
+  const carderPerDay = new Set(data.filter(row => workDays(row) > 0).map(row => String(row.epfNo || '').trim())).size
+  const assignWorkDays = Number(client?.workingDays || 0) > 0
+    ? Number(client?.workingDays)
+    : data.reduce((max, row) => Math.max(max, workDays(row)), 0)
+  const totalCarder = carderPerDay * assignWorkDays
+  const actualWorkDays = Math.round(data.reduce((sum, row) => sum + workDays(row), 0) * 100) / 100
+  const variance = Math.round((totalCarder - actualWorkDays) * 100) / 100
+  const fixed = (n: number) => n.toFixed(2)
+
+  const carderBlock = () => (
+    <table className="ss-carder">
+      <tbody>
+        <tr>
+          <td>Factory Carder for a Day :</td><td className="n">{fixed(carderPerDay)}</td>
+          <td>Assign Work Days for month</td><td className="n">{fixed(assignWorkDays)}</td>
+          <td>Total Carder for a given Month :</td><td className="n">{fixed(totalCarder)}</td>
+        </tr>
+        <tr>
+          <td>Actual Work Days</td><td className="n">{fixed(actualWorkDays)}</td>
+          <td>Work Day Variance :</td><td className="n">{fixed(variance)}</td>
+          <td colSpan={2}></td>
+        </tr>
+      </tbody>
+    </table>
+  )
+
+  const carderPdfLines = [
+    `Factory Carder for a Day : ${fixed(carderPerDay)}     Assign Work Days for month : ${fixed(assignWorkDays)}     Total Carder for a given Month : ${fixed(totalCarder)}`,
+    `Actual Work Days : ${fixed(actualWorkDays)}     Work Day Variance : ${fixed(variance)}`,
+  ]
+
   const vertical = (label: string) => <th rowSpan={2} className="ss-vertical"><span>{label}</span></th>
   const sub = (label: string) => <th className="ss-vertical"><span>{label}</span></th>
 
@@ -101,7 +135,7 @@ export default function SalarySheetPage() {
     <>
       <tr>
         <th rowSpan={3} className="ss-name">Name &amp; E.P.F No</th>
-        <th colSpan={17} className="ss-group">SALARIES AND ALLOWANCES</th>
+        <th colSpan={18} className="ss-group">SALARIES AND ALLOWANCES</th>
         <th colSpan={9} className="ss-group">DEDUCTIONS</th>
         <th rowSpan={3} className="ss-vertical"><span>Net Salary</span></th>
         <th rowSpan={3} className="ss-vertical"><span>Signature</span></th>
@@ -112,6 +146,7 @@ export default function SalarySheetPage() {
         <th colSpan={3} className="ss-group">Sunday &amp; Poya</th>
         <th colSpan={3} className="ss-group">Over Time</th>
         {vertical('Performance Allow')}
+        {vertical('Day Off')}
         {vertical('Transport Allow')}
         {vertical('Att. Allowance')}
         {vertical('Other Ad')}
@@ -154,6 +189,8 @@ export default function SalarySheetPage() {
       rows={rows}
       totalRow={totalRow}
       rowsPerPage={16}
+      customBottomBlock={data.length > 0 ? carderBlock : undefined}
+      pdfBottomLines={data.length > 0 ? carderPdfLines : undefined}
       tableClassName="salary-sheet"
       pdfFontSize={5}
       isLoading={loading}

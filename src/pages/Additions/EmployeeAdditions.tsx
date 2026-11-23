@@ -26,7 +26,10 @@ type FormState = {
  everyMonth: boolean
  addMonth: number
  addYear: string
+ addDays: number
 }
+
+const isDayOffType = (type?: { name?: string }) => (type?.name || '').toLowerCase().replace(/[^a-z]/g, '').startsWith('dayoff')
 
 const getActiveBusinessCenter = () => {
  if (typeof window === 'undefined') return '001'
@@ -42,7 +45,8 @@ const createEmptyForm = (): FormState => {
    addAmount: 0,
    everyMonth: false,
    addMonth: now.getMonth() + 1,
-   addYear: String(now.getFullYear())
+   addYear: String(now.getFullYear()),
+   addDays: 0
  }
 }
 
@@ -85,7 +89,8 @@ export default function EmployeeAdditions() {
      addAmount: Number(row.addAmount || 0),
      everyMonth: row.everyMonth === true || row.everyMonth === 'Y' || row.everyMonth === 'y',
      addMonth: Number(row.addMonth || 1),
-     addYear: row.addYear || String(new Date().getFullYear())
+     addYear: row.addYear || String(new Date().getFullYear()),
+     addDays: Number(row.addDays || 0)
    })
    setEditingKey(id)
    setOpen(true)
@@ -112,7 +117,8 @@ export default function EmployeeAdditions() {
      addAmount: Number(form.addAmount || 0),
      everyMonth: form.everyMonth ? 'Y' : 'N',
      addMonth: Number(form.addMonth || 1),
-     addYear: form.addYear
+     addYear: form.addYear,
+     addDays: isDayOffType(types.find((t: any) => t.code === form.addCode)) ? Number(form.addDays || 0) : null
    }
 
    const employee = employees.find(e => e.epfNo === form.epfNo)
@@ -178,6 +184,10 @@ export default function EmployeeAdditions() {
    })
  }
 
+ const selectedType = types.find((t: any) => t.code === form.addCode)
+ const selectedIsDayOff = isDayOffType(selectedType)
+ const selectedRate = Number(selectedType?.value || 0)
+
  const employeeMap = useMemo(() => new Map(employees.map(emp => [emp.epfNo, emp])), [employees])
  const additionTypeMap = useMemo(() => new Map(types.map(type => [type.code, type])), [types])
 
@@ -197,7 +207,8 @@ export default function EmployeeAdditions() {
  const tableData = filteredRows.map(row => {
    const employee = employeeMap.get(row.epfNo)
    const employeeName = employee ? `${employee.firstName} ${employee.lastName || ''}`.trim() : 'Unknown'
-   const additionName = additionTypeMap.get(row.addCode)?.name || row.addCode
+   const additionType = additionTypeMap.get(row.addCode)
+   const additionName = (additionType?.name || row.addCode) + (isDayOffType(additionType) && row.addDays ? ` (${row.addDays} day${row.addDays === 1 ? '' : 's'})` : '')
    const everyMonthBadge = row.everyMonth === true || row.everyMonth === 'Y' || row.everyMonth === 'y' ? (
      <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-700">
        Every Month
@@ -281,7 +292,16 @@ export default function EmployeeAdditions() {
            <label className="block text-xs font-medium uppercase tracking-wide text-slate-600">Addition Type</label>
            <select
              value={form.addCode}
-             onChange={e => { setForm(prev => ({ ...prev, addCode: e.target.value })); if (errors.addCode) setErrors(prev => ({ ...prev, addCode: undefined })) }}
+             onChange={e => {
+               const code = e.target.value
+               const type = types.find((t: any) => t.code === code)
+               const rate = Number(type?.value || 0)
+               // Amount comes from the addition master; Day Off is days x the master rate
+               setForm(prev => isDayOffType(type)
+                 ? { ...prev, addCode: code, addDays: prev.addDays || 1, addAmount: Math.round((prev.addDays || 1) * rate * 100) / 100 }
+                 : { ...prev, addCode: code, addDays: 0, addAmount: rate || prev.addAmount })
+               if (errors.addCode) setErrors(prev => ({ ...prev, addCode: undefined }))
+             }}
              className={`w-full form-input ${errors.addCode ? 'border-red-300 ring-2 ring-red-100' : ''}`}
            >
              <option value="">Select addition type</option>
@@ -293,6 +313,24 @@ export default function EmployeeAdditions() {
          </div>
 
          <div className="grid grid-cols-2 gap-3">
+           {selectedIsDayOff && (
+             <div className="space-y-2 col-span-2">
+               <label className="block text-xs font-medium uppercase tracking-wide text-slate-600">
+                 Day Off Days <span className="normal-case text-slate-400 font-normal">(rate LKR {selectedRate.toLocaleString('en-US', { minimumFractionDigits: 2 })} per day from master)</span>
+               </label>
+               <NumericInput
+                 step="0.5"
+                 min="0"
+                 max="31"
+                 value={form.addDays}
+                 onChange={e => {
+                   const days = Math.min(Number(e.target.value || 0), 31)
+                   setForm(prev => ({ ...prev, addDays: days, addAmount: Math.round(days * selectedRate * 100) / 100 }))
+                 }}
+                 className="w-full form-input mono-numeric"
+               />
+             </div>
+           )}
            <div className="space-y-2">
               <label className="block text-xs font-medium uppercase tracking-wide text-slate-600">Amount (LKR)</label>
               <NumericInput
@@ -301,11 +339,12 @@ export default function EmployeeAdditions() {
                 max="9999999.99"
                 placeholder="0.00"
                 value={form.addAmount}
+                readOnly={selectedIsDayOff}
                 onChange={e => {
                   const val = Math.min(Number(e.target.value || 0), 9999999.99)
                   setForm(prev => ({ ...prev, addAmount: val }))
                 }}
-                className="w-full form-input mono-numeric"
+                className={`w-full form-input mono-numeric ${selectedIsDayOff ? 'bg-slate-100' : ''}`}
               />
            </div>
 

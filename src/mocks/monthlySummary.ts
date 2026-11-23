@@ -58,7 +58,8 @@ export type MonthlySummary = {
     daysWorked: number
   }>
 
-  additions: Array<{ code: string; name: string; amount: number; addEpf?: boolean; addToBasic?: boolean }>
+  // dayOff additions carry their days and per-day master rate (shown on the pay sheet DAY OFF line)
+  additions: Array<{ code: string; name: string; amount: number; addEpf?: boolean; addToBasic?: boolean; dayOff?: boolean; days?: number; rate?: number }>
   deductions: Array<{ code: string; name: string; amount: number }>
   advances: Array<{ loanId: string; amount: number }>
   attendance: { 

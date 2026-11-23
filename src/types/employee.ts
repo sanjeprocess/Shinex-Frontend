@@ -1,5 +1,6 @@
 export interface Employee {
   epfNo: string;
+  empCode?: string;            // branch code shown beside the EPF number (e.g. 91)
   nicNo?: string;
   firstName: string;
   lastName?: string;

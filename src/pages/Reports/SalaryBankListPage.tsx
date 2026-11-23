@@ -42,23 +42,42 @@ export function bankCode(bankName?: string | null): string {
   return name.length <= 4 ? name.toUpperCase() : name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()
 }
 
-export default function SalaryBankListPage() {
+// kind="advance" lists each employee's salary advance for the month instead of the net salary
+export default function SalaryBankListPage({ kind = 'salary' }: { kind?: 'salary' | 'advance' }) {
+  const isAdvance = kind === 'advance'
+  const reportTitle = isAdvance ? 'Advance Bank List' : 'Salary Bank List'
+  const amountHeader = isAdvance ? 'Advance' : 'Net Salary'
   const filters = useReportFilters()
-  const { year, month, businessCenter, plant, employees } = filters
+  const { year, month, businessCenter, plant, employees, customers } = filters
   const [data, setData] = useState<SheetRow[]>([])
   const [loading, setLoading] = useState(false)
 
   const loadData = async () => {
     setLoading(true)
     try {
-      const response = await api.get('/reports/salary-sheet', {
+      const response = await api.get(isAdvance ? '/reports/salary-advance' : '/reports/salary-sheet', {
         params: { businessCenter: cleanBusinessCenter(businessCenter), year, month, plant: plant || undefined }
       })
-      setData(Array.isArray(response.data) ? response.data : [])
+      const rows: any[] = Array.isArray(response.data) ? response.data : []
+      // Advance rows carry the month's advance (monthly cut); one line per employee
+      setData(isAdvance
+        ? Array.from(rows.reduce((byEpf: Map<string, SheetRow>, row: any) => {
+            const epf = String(row.epfNo || '').trim()
+            const current = byEpf.get(epf)
+            byEpf.set(epf, {
+              epfNo: epf,
+              employeeName: row.employeeName || epf,
+              plantCode: row.plantCode || '',
+              plantName: customers.find(c => plantKey(c.code) === plantKey(row.plantCode))?.name || row.plantCode || '',
+              netSalary: (current?.netSalary || 0) + (Number(row.monthlyCut) || 0)
+            })
+            return byEpf
+          }, new Map<string, SheetRow>()).values())
+        : rows)
     } catch (error) {
       setData([])
-      console.error('Salary bank list could not be loaded', error)
-      toast.error('Salary bank list could not be loaded')
+      console.error(`${reportTitle} could not be loaded`, error)
+      toast.error(`${reportTitle} could not be loaded`)
     } finally {
       setLoading(false)
     }
@@ -66,7 +85,7 @@ export default function SalaryBankListPage() {
 
   useEffect(() => {
     loadData()
-  }, [businessCenter, year, month, plant])
+  }, [businessCenter, year, month, plant, customers.length])
 
   // One list per company, in the same order as the Salary Sheet Total
   const companies = useMemo<Company[]>(() => {
@@ -117,7 +136,7 @@ export default function SalaryBankListPage() {
         startY: 26,
         head: [
           [{ content: company.companyName, colSpan: 3, styles: { halign: 'left', fontStyle: 'normal' } }],
-          [{ content: 'Name', styles: { halign: 'center' } }, { content: 'Account No', styles: { halign: 'center' } }, { content: 'Net Salary', styles: { halign: 'center' } }]
+          [{ content: 'Name', styles: { halign: 'center' } }, { content: 'Account No', styles: { halign: 'center' } }, { content: amountHeader, styles: { halign: 'center' } }]
         ],
         body: company.lines.map(line => [line.name, line.account, formatCurrency(line.netSalary)]),
         foot: [[{ content: 'Total', colSpan: 2, styles: { halign: 'right' } }, formatCurrency(company.total)]],
@@ -131,7 +150,7 @@ export default function SalaryBankListPage() {
           const pageWidth = doc.internal.pageSize.getWidth()
           doc.setFont('times', 'bold')
           doc.setFontSize(13)
-          doc.text('Salary Bank List', pageWidth / 2, 14, { align: 'center' })
+          doc.text(reportTitle, pageWidth / 2, 14, { align: 'center' })
           doc.setFontSize(10)
           doc.text(subtitle, 15, 21)
         }
@@ -144,7 +163,7 @@ export default function SalaryBankListPage() {
       doc.setFontSize(8)
       doc.text(`Page ${page} of ${pageCount}`, doc.internal.pageSize.getWidth() - 15, doc.internal.pageSize.getHeight() - 8, { align: 'right' })
     }
-    doc.save(`salary_bank_list_${year}_${month}${plant ? `_${plant}` : ''}.pdf`)
+    doc.save(`${isAdvance ? 'advance' : 'salary'}_bank_list_${year}_${month}${plant ? `_${plant}` : ''}.pdf`)
   }
 
   return (
@@ -185,7 +204,7 @@ export default function SalaryBankListPage() {
 
       {!loading && companies.length === 0 && (
         <div className="no-print bg-white border border-slate-200 rounded-xl p-12 text-center text-slate-500 max-w-lg mx-auto shadow-sm">
-          <p className="text-base font-medium">No salary data for the selected filters.</p>
+          <p className="text-base font-medium">No {isAdvance ? 'advance' : 'salary'} data for the selected filters.</p>
           <p className="text-xs text-slate-400 mt-1">Select your filter criteria and click Generate.</p>
         </div>
       )}
@@ -196,7 +215,7 @@ export default function SalaryBankListPage() {
             <div key={`bank-page-${pageIdx}`} className="a4-page portrait p">
               <div className="a4-header">
                 <div className="a4-meta-left" />
-                <h1 style={{ textDecoration: 'underline' }}>Salary Bank List</h1>
+                <h1 style={{ textDecoration: 'underline' }}>{reportTitle}</h1>
                 <div className="a4-meta-right" />
               </div>
               <div style={{ fontWeight: 'bold', marginBottom: '3mm' }}>{subtitle}</div>
@@ -208,7 +227,7 @@ export default function SalaryBankListPage() {
                   <tr>
                     <th style={{ width: '52%', textAlign: 'center' }}>Name</th>
                     <th style={{ width: '26%', textAlign: 'center' }}>Account No</th>
-                    <th style={{ textAlign: 'center' }}>Net Salary</th>
+                    <th style={{ textAlign: 'center' }}>{amountHeader}</th>
                   </tr>
                 </thead>
                 <tbody>

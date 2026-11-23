@@ -32,6 +32,8 @@ import AdvanceRequestSheetPage from '../pages/Reports/AdvanceRequestSheetPage'
 import SalarySheetPage from '../pages/Reports/SalarySheetPage'
 import SalarySheetTotalPage from '../pages/Reports/SalarySheetTotalPage'
 import SalaryBankListPage from '../pages/Reports/SalaryBankListPage'
+import BankWisePaymentPage from '../pages/Reports/BankWisePaymentPage'
+import AttendanceEmployeeReportPage from '../pages/Reports/AttendanceEmployeeReportPage'
 import UniformReportPage from '../pages/Reports/UniformReportPage'
 import AuditLogPage from '../pages/Audit/AuditLogPage'
 import AdminControlPage from '../pages/Admin/AdminControlPage'
@@ -109,6 +111,7 @@ export default function AppRouter() {
         <Route path="employee-history"   element={<ModuleRoute mod="payAdvice">    <EmployeeHistoryPage /> </ModuleRoute>} />
         <Route path="reports/employee-pay-sheets" element={<ModuleRoute mod="payAdvice"><EmployeePaySheetsPage /></ModuleRoute>} />
         <Route path="reports/attendance" element={<ModuleRoute mod="reports">      <AttendanceReportPage /></ModuleRoute>} />
+        <Route path="reports/attendance-employee" element={<ModuleRoute mod="reports"><AttendanceEmployeeReportPage /></ModuleRoute>} />
         <Route path="reports/attendance-total" element={<ModuleRoute mod="reports"><AttendanceTotalPage /></ModuleRoute>} />
         <Route path="reports/salary-advance-total" element={<ModuleRoute mod="reports"><SalaryAdvanceTotalPage /></ModuleRoute>} />
         <Route path="reports/salary-advance"       element={<ModuleRoute mod="reports"><SalaryAdvanceReportPage /></ModuleRoute>} />
@@ -118,6 +121,8 @@ export default function AppRouter() {
         <Route path="reports/salary-sheet" element={<ModuleRoute mod="reports"><SalarySheetPage /></ModuleRoute>} />
         <Route path="reports/salary-sheet-total" element={<ModuleRoute mod="reports"><SalarySheetTotalPage /></ModuleRoute>} />
         <Route path="reports/salary-bank-list" element={<ModuleRoute mod="reports"><SalaryBankListPage /></ModuleRoute>} />
+        <Route path="reports/advance-bank-list" element={<ModuleRoute mod="reports"><SalaryBankListPage key="advance" kind="advance" /></ModuleRoute>} />
+        <Route path="reports/bank-wise-payment" element={<ModuleRoute mod="reports"><BankWisePaymentPage /></ModuleRoute>} />
         <Route path="reports/uniform" element={<ModuleRoute mod="reports"><UniformReportPage /></ModuleRoute>} />
         <Route path="reports/epf-c-form" element={<ModuleRoute mod="reports">      <EpfCFormPage />        </ModuleRoute>} />
         <Route path="audit-logs"         element={<ModuleRoute mod="audit">        <AuditLogPage />        </ModuleRoute>} />

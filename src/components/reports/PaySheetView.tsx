@@ -47,17 +47,24 @@ export function payrollFromSummary(monthlyData: MonthlySummary, employee: any) {
   const nightNormalDays = Math.max(0, Math.min(normalDays, nightDays,
     monthlyData.nightNormalDays !== undefined ? monthlyData.nightNormalDays : (poyaDays > 0 ? 0 : nightDays)))
   const nightDayPay = Math.round(nightNormalDays * normalRate * 100) / 100
-  // Day off days are shown on the Day Off line at the basic day rate; the totals stay as calculated
-  const dayOffDays = Math.max(0, Math.min(normalDays - nightNormalDays, Number(monthlyData.dayOffDays || 0)))
-  const dayOffAmount = Math.round(dayOffDays * normalRate * 100) / 100
-  const shownNormalDays = Math.round((normalDays - nightNormalDays - dayOffDays) * 100) / 100
+  // Day off days ticked on attendance are shown on the Day Off line at the basic day rate; the totals stay as calculated
+  const attDayOffDays = Math.max(0, Math.min(normalDays - nightNormalDays, Number(monthlyData.dayOffDays || 0)))
+  const attDayOffAmount = Math.round(attDayOffDays * normalRate * 100) / 100
+  const shownNormalDays = Math.round((normalDays - nightNormalDays - attDayOffDays) * 100) / 100
+  // Day Off additions (days x master rate) are also shown on the Day Off line, not under Other Additions
+  const dayOffAdditions = (monthlyData.additions || []).filter(a => a.dayOff)
+  const addDayOffDays = dayOffAdditions.reduce((sum, a) => sum + Number(a.days || 0), 0)
+  const addDayOffAmount = Math.round(dayOffAdditions.reduce((sum, a) => sum + Number(a.amount || 0), 0) * 100) / 100
+  const dayOffDays = Math.round((attDayOffDays + addDayOffDays) * 100) / 100
+  const dayOffAmount = Math.round((attDayOffAmount + addDayOffAmount) * 100) / 100
+  const dayOffRate = dayOffDays > 0 ? Math.round(dayOffAmount / dayOffDays * 100) / 100 : normalRate
   // Additions whose type has "Add to Basic" ticked are shown inside the NORMAL amount, not under Other Additions;
   // the gross, EPF and net stay as calculated
   const basicAdditions = Math.min(totalAdditions, Math.round((monthlyData.additions || [])
-    .filter(a => a.addToBasic)
+    .filter(a => a.addToBasic && !a.dayOff)
     .reduce((sum, a) => sum + Number(a.amount || 0), 0) * 100) / 100)
-  const shownOtherAdditions = Math.round((totalAdditions - basicAdditions) * 100) / 100
-  const shownNormalAmount = Math.round((normalAmount - nightDayPay - dayOffAmount + basicAdditions) * 100) / 100
+  const shownOtherAdditions = Math.max(0, Math.round((totalAdditions - basicAdditions - addDayOffAmount) * 100) / 100)
+  const shownNormalAmount = Math.round((normalAmount - nightDayPay - attDayOffAmount + basicAdditions) * 100) / 100
   const shownNightAmount = Math.round((nightAmount + nightDayPay) * 100) / 100
   const shownNightRate = nightNormalDays > 0 && nightDays > 0 ? Math.round(shownNightAmount / nightDays * 100) / 100 : nightRate
 
@@ -67,7 +74,7 @@ export function payrollFromSummary(monthlyData: MonthlySummary, employee: any) {
     normalRate,
     normalAmount: shownNormalAmount,
     dayOffDays,
-    dayOffRate: normalRate,
+    dayOffRate,
     dayOffAmount,
     nightDays,
     nightRate: shownNightRate,

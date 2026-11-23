@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { list as listEmployees } from '../../services/employeeService'
-import { sections } from '../../mocks/sections'
-import { customers } from '../../mocks/customers'
+import { list as listSections } from '../../mocks/sections'
+import { list as listCustomers } from '../../mocks/customers'
 import type { Employee } from '../../types/employee'
 
 type EmployeeContext = {
@@ -27,11 +27,26 @@ export default function SearchableEmployeeSelect({
   placeholder?: string;
   className?: string;
 }) {
+  // Plants come from the page when it has them, otherwise from the plant master
+  const [fetchedCustomers, setFetchedCustomers] = useState<{ code: string; name: string }[]>([])
+  useEffect(() => {
+    if (!passedCustomers || passedCustomers.length === 0) {
+      listCustomers().then(setFetchedCustomers).catch(() => {})
+    }
+  }, [passedCustomers])
+
+  const [sections, setSections] = useState<{ code: string; name: string }[]>([])
+  useEffect(() => {
+    listSections().then(setSections).catch(() => {})
+  }, [])
+
+  // "130035 - PLANT NAME"; just the code when the plant is not in the master
   const plantNameOf = (plantCode?: string) => {
     const key = (plantCode || '').split(/\s|\//)[0].trim().toUpperCase()
     if (!key) return '—'
-    const source: any[] = passedCustomers && passedCustomers.length > 0 ? passedCustomers : customers
-    return source.find((customer: any) => (customer.code || '').trim().toUpperCase() === key)?.name || plantCode || '—'
+    const source: any[] = passedCustomers && passedCustomers.length > 0 ? passedCustomers : fetchedCustomers
+    const name = source.find((customer: any) => (customer.code || '').trim().toUpperCase() === key)?.name
+    return name ? `${key} - ${name}` : (plantCode || '—')
   }
 
   const [fetchedEmployees, setFetchedEmployees] = useState<Employee[]>([])
@@ -95,7 +110,7 @@ export default function SearchableEmployeeSelect({
   const selectedContext = useMemo<EmployeeContext | undefined>(() => {
     if (!selectedEmployee) return undefined
 
-    const sectionName = sections.find((section: any) => section.code === selectedEmployee.sectionCode)?.name || '—'
+    const sectionName = sections.find((section: any) => (section.code || '').trim().toUpperCase() === (selectedEmployee.sectionCode || '').trim().toUpperCase())?.name || '—'
     const plantName = plantNameOf(selectedEmployee.plantCode)
     const employeeName = (selectedEmployee.firstName + ' ' + (selectedEmployee.lastName || '')).trim() || '—'
     const businessCenter = selectedEmployee.businessCenter || localStorage.getItem('hsb_active_bc') || '—'
@@ -107,7 +122,7 @@ export default function SearchableEmployeeSelect({
       plantName,
       businessCenter
     }
-  }, [selectedEmployee, passedCustomers])
+  }, [selectedEmployee, passedCustomers, fetchedCustomers, sections])
 
   const options = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -132,7 +147,7 @@ export default function SearchableEmployeeSelect({
     const context: EmployeeContext = {
       epfNo: employee.epfNo,
       employeeName: (employee.firstName + ' ' + (employee.lastName || '')).trim() || '—',
-      sectionName: sections.find((section: any) => section.code === employee.sectionCode)?.name || '—',
+      sectionName: sections.find((section: any) => (section.code || '').trim().toUpperCase() === (employee.sectionCode || '').trim().toUpperCase())?.name || '—',
       plantName: plantNameOf(employee.plantCode),
       businessCenter: employee.businessCenter || localStorage.getItem('hsb_active_bc') || '—'
     }
@@ -181,7 +196,7 @@ export default function SearchableEmployeeSelect({
                   className={'w-full text-left px-3 py-2.5 hover:bg-slate-50 transition-colors ' + (value === employee.epfNo ? 'bg-slate-100 font-semibold' : '')}
                 >
                   <div className="text-sm font-medium text-slate-800">{employee.epfNo} - {employee.firstName} {employee.lastName || ''}</div>
-                  <div className="text-[11px] text-slate-500">{employee.businessCenter || 'No BC'} | Plant: {employee.plantCode || 'N/A'}</div>
+                  <div className="text-[11px] text-slate-500">{employee.businessCenter || 'No BC'} | Plant: {employee.plantCode ? plantNameOf(employee.plantCode) : 'N/A'}</div>
                 </button>
               ))
             )}

@@ -11,6 +11,10 @@ import { list as listBusinessCenters, BusinessCenter } from '../../mocks/busines
 import { validateNameField } from '../../utils/validators'
 import { logAuditAction } from '../../utils/auditLogger'
 
+// Standard addition names; anything else is entered under "Other"
+const STANDARD_NAMES = ['Attendance Bonus', 'Day Off']
+const isDayOffName = (name?: string) => (name || '').toLowerCase().replace(/[^a-z]/g, '').startsWith('dayoff')
+
 const getActiveBc = () => {
   const raw = localStorage.getItem('hsb_active_bc') || '001'
   return raw.split(' / ')[0].trim()
@@ -25,6 +29,7 @@ export default function AdditionsPage() {
   const [confirm, setConfirm] = useState<string | null>(null)
 
   const [q, setQ] = useState('')
+  const [nameChoice, setNameChoice] = useState<string>('')
   const [errors, setErrors] = useState<{ code?: string; name?: string }>({})
 
   const refresh = async () => {
@@ -60,6 +65,7 @@ export default function AdditionsPage() {
       addOther: false,
       businessCenter: getActiveBc()
     })
+    setNameChoice('')
     setEditing(null)
     setOpen(true)
   }
@@ -67,13 +73,17 @@ export default function AdditionsPage() {
   function onEdit(row: AdditionType) {
     setErrors({})
     setForm({ ...row, businessCenter: row.businessCenter || getActiveBc() })
+    setNameChoice(STANDARD_NAMES.find(n => n.toLowerCase() === (row.name || '').trim().toLowerCase()) || 'Other')
     setEditing(row.code)
     setOpen(true)
   }
 
   function validate() {
     const next: { code?: string; name?: string } = {}
-    if (!String(form.code || '').trim()) next.code = 'Code is required'
+    const cleanCode = String(form.code || '').trim()
+    if (!cleanCode) next.code = 'Code is required'
+    else if (cleanCode.length > 10) next.code = 'Code can be at most 10 characters'
+    else if (!editing && rows.some(r => r.code.trim().toLowerCase() === cleanCode.toLowerCase())) next.code = 'This code already exists'
     if (!String(form.name || '').trim()) {
       next.name = 'Name is required'
     } else {
@@ -122,7 +132,7 @@ export default function AdditionsPage() {
       await refresh()
     } catch (error) {
       console.error('Save addition failed', error)
-      toast.error('Failed to save addition — please try again')
+      toast.error(`Failed to save addition: ${(error as any)?.response?.data?.message || (error as any)?.message || 'please try again'}`)
     }
   }
 
@@ -205,6 +215,8 @@ export default function AdditionsPage() {
               <label className="block text-xs text-slate-600 font-medium">Code</label>
               <input
                 disabled={!!editing}
+                maxLength={10}
+                title={editing ? 'The code cannot be changed after it is saved' : undefined}
                 className={'mt-1 w-full form-input mono-numeric ' + (errors.code ? 'border-red-300 ring-2 ring-red-100' : '')}
                 value={form.code || ''}
                 onChange={e => { setForm({ ...form, code: e.target.value }); if (errors.code) setErrors(prev => ({ ...prev, code: undefined })) }}
@@ -230,17 +242,35 @@ export default function AdditionsPage() {
 
           <div>
             <label className="block text-xs text-slate-600 font-medium">Name</label>
-            <input
+            <select
               className={'mt-1 w-full form-input ' + (errors.name ? 'border-red-300 ring-2 ring-red-100' : '')}
-              value={form.name || ''}
-              onChange={e => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors(prev => ({ ...prev, name: undefined })) }}
-              placeholder="e.g. Attendance Bonus"
-            />
+              value={nameChoice}
+              onChange={e => {
+                const choice = e.target.value
+                setNameChoice(choice)
+                setForm({ ...form, name: choice === 'Other' ? '' : choice })
+                if (errors.name) setErrors(prev => ({ ...prev, name: undefined }))
+              }}
+            >
+              <option value="">Select name</option>
+              {STANDARD_NAMES.map(n => <option key={n} value={n}>{n}</option>)}
+              <option value="Other">Other (type a name)</option>
+            </select>
+            {nameChoice === 'Other' && (
+              <input
+                className={'mt-2 w-full form-input ' + (errors.name ? 'border-red-300 ring-2 ring-red-100' : '')}
+                value={form.name || ''}
+                onChange={e => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors(prev => ({ ...prev, name: undefined })) }}
+                placeholder="e.g. Transport Allowance"
+              />
+            )}
             {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name}</p>}
           </div>
 
           <div>
-            <label className="block text-xs text-slate-600 font-medium">Default Value (LKR)</label>
+            <label className="block text-xs text-slate-600 font-medium">
+              {isDayOffName(form.name) ? 'Rate per Day Off (LKR)' : 'Default Value (LKR)'}
+            </label>
             <NumericInput
               className="mt-1 w-full form-input mono-numeric"
               value={form.value || 0}

@@ -39,6 +39,8 @@ export interface A4ReportProps {
   metaRight?: React.ReactNode // replaces the print date on the right of the header
   hideHeader?: boolean // the report draws its own header in customTopBlock
   pdfFontSize?: number
+  customBottomBlock?: () => React.ReactNode // drawn under the table on the last page (e.g. salary sheet carder summary)
+  pdfBottomLines?: string[] // the same summary as text lines for the PDF export
 }
 
 /** Formats a Date or date string to dd/MM/yyyy */
@@ -73,6 +75,8 @@ export default function A4Report({
   rowsPerPage,
   numericFromColIndex,
   customTopBlock,
+  customBottomBlock,
+  pdfBottomLines,
   isLoading = false,
   emptyMessage = 'No data for the selected filters.',
   onGenerate,
@@ -215,6 +219,13 @@ export default function A4Report({
       columnStyles: colStyles,
     })
 
+    if (pdfBottomLines && pdfBottomLines.length > 0) {
+      const finalY = ((doc as any).lastAutoTable?.finalY || 30) + 6
+      doc.setFont('times', 'normal')
+      doc.setFontSize(9)
+      pdfBottomLines.forEach((line, idx) => doc.text(line, 12, finalY + idx * 5))
+    }
+
     const safeTitle = title.toLowerCase().replace(/[^a-z0-9]+/g, '_')
     doc.save(`${safeTitle}_${Date.now()}.pdf`)
   }
@@ -342,6 +353,8 @@ export default function A4Report({
                     )}
                   </tbody>
                 </table>
+
+                {isLastPage && customBottomBlock && customBottomBlock()}
 
                 {/* Footer Page N of M */}
                 <div className="a4-footer-page">

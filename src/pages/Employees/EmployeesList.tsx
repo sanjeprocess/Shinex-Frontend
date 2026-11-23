@@ -11,6 +11,7 @@ import { list as listEmployees, create as createEmployee, update as updateEmploy
 import { list as listSections, Section } from '../../mocks/sections'
 import { list as listCustomers } from '../../mocks/customers'
 import { list as listBC } from '../../mocks/businessCenters'
+import SearchablePlantSelect from '../../components/shared/SearchablePlantSelect'
 import SearchableSectionSelect from '../../components/shared/SearchableSectionSelect'
 import SearchableBankSelect from '../../components/shared/SearchableBankSelect'
 import { Employee } from '../../types/employee'
@@ -36,6 +37,7 @@ export default function EmployeesList() {
   // explicit, strongly-typed form state matching Employee type
   const defaultEmployee: Employee = {
     epfNo: '',
+    empCode: '91',
     nicNo: '',
     firstName: '',
     lastName: '',
@@ -300,6 +302,7 @@ export default function EmployeesList() {
       <DataTable
         columns={[
           { key: 'epfNo', label: 'Emp No', className: 'mono-numeric' },
+          { key: 'empCode', label: 'Code', className: 'mono-numeric text-slate-600' },
           { key: 'name', label: 'Employee Name & Photo' },
           { key: 'plantName', label: 'Plant Name' },
           { key: 'sectionName', label: 'Section Name' },
@@ -325,6 +328,7 @@ export default function EmployeesList() {
 
           return {
             epfNo: r?.epfNo || '',
+            empCode: r?.empCode || '—',
             name: (
               <div className="flex items-center gap-3">
                 {r?.photoUrl ? (
@@ -447,9 +451,20 @@ export default function EmployeesList() {
                   }}
                   className={`mt-1 w-full form-input mono-numeric ${errors.epfNo ? 'border-red-300 ring-2 ring-red-100' : ''}`}
                   disabled={isEditing || (!isEditing && onboardingType === 'NEW')}
-                  placeholder={!isEditing && onboardingType === 'EXISTING' ? 'e.g. 91EPF099' : ''}
+                  placeholder={!isEditing && onboardingType === 'EXISTING' ? 'e.g. E1569' : ''}
                 />
                 {errors.epfNo && <p className="mt-1 text-xs text-red-500">{errors.epfNo}</p>}
+              </div>
+              <div>
+                <label className="block text-xs text-slate-600">Code <span className="text-slate-400 font-normal">(branch code, e.g. 91)</span></label>
+                <input
+                  type="text"
+                  maxLength={10}
+                  value={form.empCode ?? ''}
+                  onChange={e => setForm({ ...form, empCode: e.target.value.trim() })}
+                  className="mt-1 w-full form-input mono-numeric"
+                  placeholder="91"
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-600">NIC No</label>
@@ -497,10 +512,13 @@ export default function EmployeesList() {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-xs text-slate-600">Employee Plant <span className="text-red-500">*</span></label>
-                <select value={form.plantCode || ''} onChange={e => { setForm({ ...form, plantCode: e.target.value }); setErrors(prev => ({ ...prev, plantCode: undefined })) }} className={`mt-1 w-full form-input ${errors.plantCode ? 'border-red-500 bg-red-50' : ''}`}>
-                  <option value="">Select</option>
-                  {customers.map(c => <option key={c.code} value={c.code}>{c.code} / {c.name}</option>)}
-                </select>
+                <SearchablePlantSelect
+                  className="mt-1"
+                  value={form.plantCode || ''}
+                  plants={customers}
+                  error={errors.plantCode}
+                  onChange={code => { setForm(prev => ({ ...prev, plantCode: code })); setErrors(prev => ({ ...prev, plantCode: undefined })) }}
+                />
                 {errors.plantCode && <p className="mt-1 text-xs text-red-500">{errors.plantCode}</p>}
               </div>
               <div>

@@ -83,11 +83,8 @@ export const create = async (r: AdditionType): Promise<AdditionType> => {
     addOther: r.addOther ? 'Y' : 'N',
     businessCenter: bc
   };
-  try {
-    await api.post('/addition-types', payload);
-  } catch (err) {
-    console.warn('API create addition fallback', err);
-  }
+  // A failed save must reach the page so it does not report "saved"
+  await api.post('/addition-types', payload);
   return { ...r, businessCenter: bc };
 };
 
@@ -107,11 +104,7 @@ export const update = async (code: string, patch: Partial<AdditionType>): Promis
     addOther: patch.addOther ? 'Y' : 'N',
     businessCenter: bc
   };
-  try {
-    await api.put('/addition-types/' + encodeURIComponent(code), payload);
-  } catch (err) {
-    console.warn('API update addition fallback', err);
-  }
+  await api.put('/addition-types/' + encodeURIComponent(code), payload);
   return { code, ...patch, businessCenter: bc } as AdditionType;
 };
 
