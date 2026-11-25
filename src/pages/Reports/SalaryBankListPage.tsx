@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { Printer, Download, RefreshCw } from 'lucide-react'
+import { Printer, Download, RefreshCw, FileSpreadsheet } from 'lucide-react'
+import { downloadBlocksExcel } from '../../utils/reportExcel'
 import ReportFilters, { cleanBusinessCenter, employeeFullName, plantKey, useReportFilters } from '../../components/reports/ReportFilters'
 import api from '../../api/axios'
 import { formatCurrency } from '../../utils/reportHelpers'
@@ -166,6 +167,25 @@ export default function SalaryBankListPage({ kind = 'salary' }: { kind?: 'salary
     doc.save(`${isAdvance ? 'advance' : 'salary'}_bank_list_${year}_${month}${plant ? `_${plant}` : ''}.pdf`)
   }
 
+  // Excel: one table per company, as on the pages
+  const exportExcel = () => {
+    downloadBlocksExcel(
+      `${isAdvance ? 'advance' : 'salary'}_bank_list_${year}_${month}${plant ? `_${plant}` : ''}.xlsx`,
+      reportTitle,
+      [reportTitle, subtitle],
+      companies.map(company => ({
+        title: company.companyName,
+        header: ['Name', 'Account No', amountHeader],
+        rows: company.lines.map(line => [line.name, line.account, line.netSalary]),
+        total: ['Total', '', company.total],
+        moneyFromCol: 2,
+      }))
+    ).catch(error => {
+      console.error('Excel export failed', error)
+      toast.error('Could not create the Excel file')
+    })
+  }
+
   return (
     <div className="a4-screen-wrapper">
       <div className="no-print bg-white border border-slate-200 rounded-xl p-4 mb-6 shadow-sm">
@@ -189,6 +209,14 @@ export default function SalaryBankListPage({ kind = 'salary' }: { kind?: 'salary
             >
               <Printer className="w-4 h-4 text-slate-600" />
               Print
+            </button>
+            <button
+              onClick={exportExcel}
+              disabled={loading || companies.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg text-sm transition-colors shadow-sm disabled:opacity-40"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              Excel
             </button>
             <button
               onClick={exportPdf}

@@ -217,12 +217,31 @@
     display: block !important;
   }
 
+  /* The app's page container padding would push an A4 report past one printed page
+     (the total row and page footer then spill onto a second page) */
+  main:has(.a4-screen-wrapper) {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+
   .a4-page {
     box-shadow: none !important;
     margin: 0 !important;
     page-break-after: always !important;
     page-break-inside: avoid !important;
     border: none !important;
+  }
+
+  /* A hair under 297mm / 210mm so rounding never adds an empty extra page */
+  .a4-page.portrait,
+  .a4-page.p {
+    min-height: 296mm;
+  }
+
+  .a4-page.landscape,
+  .a4-page.l {
+    min-height: 209mm;
   }
 
   .a4-page:last-child {

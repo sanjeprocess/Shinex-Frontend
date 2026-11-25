@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
-import { Download } from 'lucide-react'
+import { Download, FileSpreadsheet } from 'lucide-react'
+import { downloadBlocksExcel } from '../../utils/reportExcel'
 import api from '../../api/axios'
 import ReportFilters, { employeeFullName, plantKey, useReportFilters } from '../../components/reports/ReportFilters'
 import PaySheetView, { drawPaySheetPage, newPaySheetPdf, payrollFromSummary, renderPaySheetCanvas, type PayrollCalculation, type PaySheetSize } from '../../components/reports/PaySheetView'
@@ -30,7 +31,7 @@ export default function EmployeePaySheetsPage() {
   const filters = useReportFilters()
   const { year, month, plant, businessCenter, businessCenters, employees } = filters
 
-  const [running, setRunning] = useState<PaySheetSize | null>(null)
+  const [running, setRunning] = useState<PaySheetSize | 'EXCEL' | null>(null)
   const [progress, setProgress] = useState('')
   const [results, setResults] = useState<ResultRow[]>([])
   const [sheet, setSheet] = useState<{ employee: any; calc: PayrollCalculation } | null>(null)
@@ -63,6 +64,54 @@ export default function EmployeePaySheetsPage() {
     return businessCenters.find((c: any) => c.code === code || c.name === code)?.name || ''
   }
 
+  // Loads every selected employee's pay for the month (shared by the PDF and the Excel download)
+  async function loadPay() {
+    const total = selected.length
+    // A failed summary is reported; a pay sheet is never printed from guessed figures
+    const summaries: (MonthlySummary | null)[] = new Array(total).fill(null)
+    let loaded = 0
+    let nextIndex = 0
+    const worker = async () => {
+      while (nextIndex < total && mounted.current) {
+        const index = nextIndex++
+        try {
+          const response = await api.get<MonthlySummary>('/process/monthly-summary', {
+            params: { epfNo: selected[index].epfNo, year, month }
+          })
+          summaries[index] = response.data
+        } catch (err) {
+          console.error('Monthly summary failed', selected[index].epfNo, err)
+        }
+        loaded++
+        setProgress(`Loading pay ${loaded} of ${total}...`)
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker))
+    if (!mounted.current) return null
+
+    const rows: ResultRow[] = []
+    const printable: { employee: any; calc: PayrollCalculation }[] = []
+    selected.forEach((emp, index) => {
+      const base = { epfNo: emp.epfNo, name: employeeFullName(emp), plant: emp.plantCode || '' }
+      const summary = summaries[index]
+      if (!summary) {
+        rows.push({ ...base, status: 'Could not load' })
+        return
+      }
+      const days = Number(summary.attendance?.workingDays || 0)
+      if (days === 0 && Number(summary.grossSalary || 0) === 0) {
+        rows.push({ ...base, status: 'No pay this month' })
+        return
+      }
+      const employee = { ...emp, basicSalary: summary.basicSalary ?? emp.basicSalary }
+      const calc = payrollFromSummary(summary, employee)
+      printable.push({ employee, calc })
+      rows.push({ ...base, status: 'Included', days, gross: calc.grossSalary, deductions: calc.totalDeductions, net: calc.netSalary })
+    })
+    setResults(rows)
+    return { rows, printable }
+  }
+
   async function downloadAll(size: PaySheetSize) {
     const total = selected.length
     if (!total) {
@@ -72,48 +121,9 @@ export default function EmployeePaySheetsPage() {
     setRunning(size)
     setResults([])
     try {
-      // A failed summary is reported; a pay sheet is never printed from guessed figures
-      const summaries: (MonthlySummary | null)[] = new Array(total).fill(null)
-      let loaded = 0
-      let nextIndex = 0
-      const worker = async () => {
-        while (nextIndex < total && mounted.current) {
-          const index = nextIndex++
-          try {
-            const response = await api.get<MonthlySummary>('/process/monthly-summary', {
-              params: { epfNo: selected[index].epfNo, year, month }
-            })
-            summaries[index] = response.data
-          } catch (err) {
-            console.error('Monthly summary failed', selected[index].epfNo, err)
-          }
-          loaded++
-          setProgress(`Loading pay ${loaded} of ${total}...`)
-        }
-      }
-      await Promise.all(Array.from({ length: 6 }, worker))
-      if (!mounted.current) return
-
-      const rows: ResultRow[] = []
-      const printable: { employee: any; calc: PayrollCalculation }[] = []
-      selected.forEach((emp, index) => {
-        const base = { epfNo: emp.epfNo, name: employeeFullName(emp), plant: emp.plantCode || '' }
-        const summary = summaries[index]
-        if (!summary) {
-          rows.push({ ...base, status: 'Could not load' })
-          return
-        }
-        const days = Number(summary.attendance?.workingDays || 0)
-        if (days === 0 && Number(summary.grossSalary || 0) === 0) {
-          rows.push({ ...base, status: 'No pay this month' })
-          return
-        }
-        const employee = { ...emp, basicSalary: summary.basicSalary ?? emp.basicSalary }
-        const calc = payrollFromSummary(summary, employee)
-        printable.push({ employee, calc })
-        rows.push({ ...base, status: 'Included', days, gross: calc.grossSalary, deductions: calc.totalDeductions, net: calc.netSalary })
-      })
-      setResults(rows)
+      const loadedPay = await loadPay()
+      if (!loadedPay) return
+      const { rows, printable } = loadedPay
 
       if (!printable.length) {
         toast.error('No employee has pay for this month')
@@ -149,6 +159,56 @@ export default function EmployeePaySheetsPage() {
     }
   }
 
+  // Excel: one row per employee with every pay sheet line, same figures as the PDF
+  async function downloadExcel() {
+    if (!selected.length) {
+      toast.error('No employees for the selected filters')
+      return
+    }
+    setRunning('EXCEL')
+    setResults([])
+    try {
+      const loadedPay = await loadPay()
+      if (!loadedPay) return
+      const { rows, printable } = loadedPay
+      if (!printable.length) {
+        toast.error('No employee has pay for this month')
+        return
+      }
+      const header = ['EPF No', 'Name', 'Plant', 'Working Days', 'OT Hours', 'Normal Days',
+        'Normal', 'Day Off', 'Night', 'Poya / Sunday', 'Overtime', 'Incentive', 'Statutory Holiday', 'Statutory Holiday OT',
+        'Other Additions', 'Gross Salary', 'EPF 8%', 'Advance', 'Telephone', 'Meal', 'Absent', 'Loan', 'Death Donation',
+        'Uniform', 'Total Deduction', 'Net Salary', 'EPF 12% (Company)', 'ETF 3% (Company)']
+      const data = printable.map(({ employee, calc }) => [
+        employee.epfNo, employeeFullName(employee), employee.plantCode || '',
+        calc.workingDays, calc.totalOtHours, calc.normalDays,
+        calc.normalAmount, calc.dayOffAmount, calc.nightAmount, calc.poyaAmount, calc.otAmount, calc.incentive,
+        calc.statutoryValueAmount, calc.statutoryOtAmount, calc.totalAdditions, calc.grossSalary,
+        calc.epf8, calc.advance, calc.telephone, calc.meal, calc.absent, calc.loan, calc.deathDonation, calc.uniform,
+        calc.totalDeductions, calc.netSalary, calc.epf12, calc.etf3,
+      ].map(v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v ?? '')))
+      const totalRow = header.map((_, i) => i === 0 ? 'Total' : i < 3 ? '' :
+        Math.round(data.reduce((sum, r) => sum + (Number(r[i]) || 0), 0) * 100) / 100)
+      await downloadBlocksExcel(
+        `Employee_Pay_Sheets_${year}_${month}${plant ? `_${plantKey(plant)}` : ''}.xlsx`,
+        'Pay Sheets',
+        ['All Employee Pay Sheets', `Period: ${month.padStart(2, '0')}/${year}${plant ? `   Plant: ${plant}` : ''}`],
+        [{ header, rows: data, total: totalRow, moneyFromCol: 6 }]
+      )
+      const failed = rows.filter(r => r.status === 'Could not load').length
+      if (failed) toast.error(`${printable.length} employees in the Excel, but ${failed} could not load. See the list below.`)
+      else toast.success(`${printable.length} employees in the Excel`)
+    } catch (err) {
+      console.error('Bulk pay sheet Excel failed', err)
+      toast.error('Could not create the Excel file')
+    } finally {
+      if (mounted.current) {
+        setRunning(null)
+        setProgress('')
+      }
+    }
+  }
+
   const included = results.filter(r => r.status === 'Included')
   const totals = included.reduce((acc, r) => ({
     gross: acc.gross + (r.gross || 0),
@@ -179,6 +239,15 @@ export default function EmployeePaySheetsPage() {
               <span>{running === size ? 'Creating PDF...' : `Download All ${size} PDF`}</span>
             </button>
           ))}
+          <button
+            type="button"
+            onClick={downloadExcel}
+            disabled={running !== null || selected.length === 0}
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors shadow-md disabled:opacity-50"
+          >
+            <FileSpreadsheet size={16} />
+            <span>{running === 'EXCEL' ? 'Creating Excel...' : 'Download All Excel'}</span>
+          </button>
           <span className="text-xs text-slate-600" aria-live="polite">
             {progress || `${selected.length} employee${selected.length === 1 ? '' : 's'} selected`}
           </span>

@@ -115,7 +115,10 @@ export default function EpfCFormPage() {
     loadData()
   }, [businessCenter, year, month])
 
-  const plantOf = (epfNo: string) => employees.find(e => (e.epfNo || '').trim().toUpperCase() === (epfNo || '').trim().toUpperCase())?.plantCode
+  const employeeOf = (epfNo: string) => employees.find(e => (e.epfNo || '').trim().toUpperCase() === (epfNo || '').trim().toUpperCase())
+  const plantOf = (epfNo: string) => employeeOf(epfNo)?.plantCode
+  // N.I.C from the report row, or from the employee master when the row has none
+  const nicOf = (row: { nic: string; epfNo: string }) => (row.nic || String((employeeOf(row.epfNo) as any)?.nicNo || '')).trim()
   const visibleEpfRows = selectedClient ? epfRows.filter(r => plantKey(plantOf(r.epfNo)) === plantKey(selectedClient)) : epfRows
 
   const totalEarning = visibleEpfRows.reduce((a, b) => a + b.earning, 0)
@@ -169,7 +172,7 @@ export default function EpfCFormPage() {
     const r8 = r.earning * 0.08
     return [
       r.name,
-      r.nic,
+      nicOf(r),
       r.epfNo.replace(/^\D+/, ''),
       formatCurrency(r20),
       formatCurrency(r12),

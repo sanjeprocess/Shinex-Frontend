@@ -1,7 +1,8 @@
-import React, { useEffect, useId } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { Printer, Download, RefreshCw } from 'lucide-react'
+import { Printer, Download, RefreshCw, FileSpreadsheet } from 'lucide-react'
+import { downloadReportExcel, reportFileName } from '../../utils/reportExcel'
 import './a4report.css'
 
 export type A4ReportColumn = {
@@ -88,6 +89,22 @@ export default function A4Report({
   pdfFontSize = 9,
 }: A4ReportProps) {
   const styleId = useId()
+  const sheetsRef = useRef<HTMLDivElement>(null)
+  const [excelBusy, setExcelBusy] = useState(false)
+
+  // Excel copy of the report exactly as shown on the pages
+  const handleExportExcel = async () => {
+    if (!sheetsRef.current) return
+    setExcelBusy(true)
+    try {
+      await downloadReportExcel(sheetsRef.current, reportFileName(title || subtitle), title || 'Report')
+    } catch (error) {
+      console.error('Excel export failed', error)
+      window.alert('Could not create the Excel file.')
+    } finally {
+      setExcelBusy(false)
+    }
+  }
 
   // Dynamic @page size injection for browser printing
   useEffect(() => {
@@ -259,6 +276,14 @@ export default function A4Report({
               Print
             </button>
             <button
+              onClick={handleExportExcel}
+              disabled={isLoading || excelBusy || normalizedRows.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg text-sm transition-colors shadow-sm disabled:opacity-40"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              {excelBusy ? 'Creating...' : 'Excel'}
+            </button>
+            <button
               onClick={handleExportDefaultPdf}
               disabled={isLoading || normalizedRows.length === 0}
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg text-sm transition-colors shadow-sm disabled:opacity-40"
@@ -280,7 +305,7 @@ export default function A4Report({
 
       {/* A4 Sheet Area */}
       {(isLoading || normalizedRows.length > 0) && (
-        <div className="a4-scroll-area">
+        <div className="a4-scroll-area" ref={sheetsRef}>
           {pages.map((pageRows, pageIdx) => {
             const isLastPage = pageIdx === totalPages - 1
 
