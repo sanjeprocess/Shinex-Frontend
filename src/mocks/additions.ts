@@ -93,10 +93,11 @@ export const update = async (code: string, patch: Partial<AdditionType>): Promis
   const cleanBc = activeBc.split(' / ')[0].trim();
   const bc = patch.businessCenter || cleanBc;
 
-  saveLocalAdditionMeta(code, bc);
+  const newCode = (patch.code || code).trim();
+  saveLocalAdditionMeta(newCode, bc);
 
   const payload = {
-    additionCode: code,
+    additionCode: newCode,
     additionName: patch.name,
     additionValue: patch.value,
     addToEpf: patch.addToEpf ? 'Y' : 'N',
@@ -105,7 +106,7 @@ export const update = async (code: string, patch: Partial<AdditionType>): Promis
     businessCenter: bc
   };
   await api.put('/addition-types/' + encodeURIComponent(code), payload);
-  return { code, ...patch, businessCenter: bc } as AdditionType;
+  return { ...patch, code: newCode, businessCenter: bc } as AdditionType;
 };
 
 export const remove = async (code: string): Promise<void> => {

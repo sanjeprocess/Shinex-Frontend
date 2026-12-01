@@ -93,10 +93,11 @@ export const update = async (code: string, patch: Partial<DeductionType>): Promi
   const cleanBc = activeBc.split(' / ')[0].trim();
   const bc = patch.businessCenter || cleanBc;
 
-  saveLocalDeductionMeta(code, bc);
+  const newCode = (patch.code || code).trim();
+  saveLocalDeductionMeta(newCode, bc);
 
   const payload = {
-    dudCode: code,
+    dudCode: newCode,
     dudName: patch.name,
     dudAmount: patch.amount,
     ifLoan: patch.isLoan ? 'Y' : 'N',
@@ -105,7 +106,7 @@ export const update = async (code: string, patch: Partial<DeductionType>): Promi
     businessCenter: bc
   };
   await api.put('/deduction-types/' + encodeURIComponent(code), payload);
-  return { code, ...patch, businessCenter: bc } as DeductionType;
+  return { ...patch, code: newCode, businessCenter: bc } as DeductionType;
 };
 
 export const remove = async (code: string): Promise<void> => {

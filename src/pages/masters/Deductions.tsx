@@ -75,7 +75,9 @@ export default function DeductionsPage() {
     const cleanCode = String(form.code || '').trim()
     if (!cleanCode) next.code = 'Code is required'
     else if (cleanCode.length > 10) next.code = 'Code can be at most 10 characters'
-    else if (!editing && rows.some(r => r.code.trim().toLowerCase() === cleanCode.toLowerCase())) next.code = 'This code already exists'
+    // A new code (or a changed code on edit) must not be used by another type
+    else if (rows.some(r => r.code.trim().toLowerCase() === cleanCode.toLowerCase()
+      && (!editing || r.code.trim().toLowerCase() !== editing.trim().toLowerCase()))) next.code = 'This code already exists'
     if (!String(form.name || '').trim()) {
       next.name = 'Name is required'
     } else {
@@ -187,9 +189,8 @@ export default function DeductionsPage() {
             <div>
               <label className="block text-xs text-slate-600 font-medium">Code</label>
               <input
-                disabled={!!editing}
                 maxLength={10}
-                title={editing ? 'The code cannot be changed after it is saved' : undefined}
+                title={editing ? 'Changing the code also moves its saved transactions to the new code' : undefined}
                 className={'mt-1 w-full form-input mono-numeric ' + (errors.code ? 'border-red-300 ring-2 ring-red-100' : '')}
                 value={form.code || ''}
                 onChange={e => { setForm({ ...form, code: e.target.value }); if (errors.code) setErrors(prev => ({ ...prev, code: undefined })) }}
