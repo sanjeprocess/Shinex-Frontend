@@ -29,6 +29,7 @@ import LoanReportPage from '../pages/Reports/LoanReportPage'
 import TelephoneDeductReportPage from '../pages/Reports/TelephoneDeductReportPage'
 import EpfCFormPage from '../pages/Reports/EpfCFormPage'
 import EtfFormIIPage from '../pages/Reports/EtfFormIIPage'
+import EpfEReturnPage from '../pages/Reports/EpfEReturnPage'
 import AdvanceRequestSheetPage from '../pages/Reports/AdvanceRequestSheetPage'
 import SalarySheetPage from '../pages/Reports/SalarySheetPage'
 import SalarySheetTotalPage from '../pages/Reports/SalarySheetTotalPage'
@@ -127,6 +128,7 @@ export default function AppRouter() {
         <Route path="reports/uniform" element={<ModuleRoute mod="reports"><UniformReportPage /></ModuleRoute>} />
         <Route path="reports/epf-c-form" element={<ModuleRoute mod="reports">      <EpfCFormPage />        </ModuleRoute>} />
         <Route path="reports/etf-form-ii" element={<ModuleRoute mod="reports">      <EtfFormIIPage />       </ModuleRoute>} />
+        <Route path="reports/epf-e-return" element={<ModuleRoute mod="reports">     <EpfEReturnPage />      </ModuleRoute>} />
         <Route path="audit-logs"         element={<ModuleRoute mod="audit">        <AuditLogPage />        </ModuleRoute>} />
 
         {/* ── Master Data ── */}

@@ -71,6 +71,7 @@ const MENU: MenuGroup[] = [
       { label: 'Uniform Report',           to: '/reports/uniform', mod: 'reports' },
       { label: 'EPF C Form',               to: '/reports/epf-c-form', mod: 'reports' },
       { label: 'ETF Form II',              to: '/reports/etf-form-ii', mod: 'reports' },
+      { label: 'EPF e-Return',             to: '/reports/epf-e-return', mod: 'reports' },
     ],
   },
 ]
