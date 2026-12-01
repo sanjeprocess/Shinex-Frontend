@@ -148,7 +148,90 @@ export default function EtfFormIIPage() {
     </>
   )
 
-  const box: React.CSSProperties = { border: '1px solid #000', padding: '2mm 3mm', fontSize: '9.5pt', lineHeight: 1.6 }
+  // Excel: heading values beside their labels, then the member table with filter / search on every column
+  const exportExcel = async () => {
+    const { default: ExcelJS } = await import('exceljs')
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('ETF Form II', { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } })
+    ws.columns = [{ width: 16 }, { width: 18 }, { width: 34 }, { width: 18 }, { width: 16 }]
+    const thin = { style: 'thin' as const, color: { argb: 'FF000000' } }
+    const border = { top: thin, bottom: thin, left: thin, right: thin }
+    const fill = (argb: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb } })
+    const money = '#,##0.00;-#,##0.00'
+
+    ws.getCell('A1').value = "Employee's Trust Fund - Form II"
+    ws.getCell('A1').font = { bold: true, size: 14 }
+    ws.getCell('A2').value = centerName || businessCenter
+    ws.getCell('A2').font = { bold: true }
+
+    // label | value pairs; the employer number stays text so leading zeros are kept
+    const pair = (row: number, label: string, value: string | number | { formula: string }, numFmt?: string) => {
+      const l = ws.getCell(row, 1); const v = ws.getCell(row, 2)
+      l.value = label; l.font = { bold: true }; l.alignment = { horizontal: 'right' }
+      v.value = value as any; v.alignment = { horizontal: 'left' }
+      if (numFmt) v.numFmt = numFmt
+    }
+    const section = (row: number, text: string) => {
+      const c = ws.getCell(row, 1); c.value = text; c.font = { bold: true, color: { argb: 'FF1F4E3D' } }
+    }
+    section(4, 'Employer Number')
+    pair(5, 'First 2 Characters', employer.prefix)
+    pair(6, 'Last 6 Digits', employer.digits)
+    section(8, 'Form II Period')
+    pair(9, 'From', `${fromYear} / ${fromMonth}`)
+    pair(10, 'To', `${toYear} / ${toMonth}`)
+
+    const headRow = 16
+    const firstData = headRow + 1
+    const lastData = headRow + Math.max(visible.length, 1)
+    section(12, 'Report Totals')
+    pair(13, 'Members', { formula: `COUNTA(A${firstData}:A${lastData})` }, '0')
+    pair(14, 'Contribution', { formula: `SUM(E${firstData}:E${lastData})` }, money)
+
+    const headers = ['Member Number', 'Members Initials', 'Members Surname', 'NIC Number', 'Contribution']
+    headers.forEach((h, i) => {
+      const c = ws.getCell(headRow, i + 1)
+      c.value = h; c.font = { bold: true }; c.fill = fill('FFDDEBF7'); c.border = border
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
+    })
+    visible.forEach((l, i) => {
+      const r = firstData + i
+      const member = Number.isFinite(l.memberNumber) && l.memberNumber < 1e15 ? l.memberNumber : l.epfNo
+      const values: (string | number)[] = [member, l.initials, l.surname, l.nicNo, l.contribution]
+      values.forEach((v, c) => {
+        const cell = ws.getCell(r, c + 1)
+        cell.value = v; cell.border = border
+        if (c === 4) cell.numFmt = money
+        if (c === 0 || c === 4) cell.alignment = { horizontal: 'right' }
+      })
+      ws.getCell(r, 4).numFmt = '@'
+    })
+    // Total of the rows shown: follows the filter / search
+    const totalRow = lastData + 2   // one empty row between, so the filter never hides the total
+    ws.getCell(totalRow, 1).value = 'Total (shown rows)'
+    ws.getCell(totalRow, 4).value = { formula: `SUBTOTAL(103,A${firstData}:A${lastData})` } as any
+    ws.getCell(totalRow, 4).numFmt = '0" members"'
+    ws.getCell(totalRow, 5).value = { formula: `SUBTOTAL(109,E${firstData}:E${lastData})` } as any
+    ws.getCell(totalRow, 5).numFmt = money
+    for (let c = 1; c <= 5; c++) {
+      const cell = ws.getCell(totalRow, c)
+      cell.font = { bold: true }; cell.border = border; cell.fill = fill('FFF1F5F9')
+    }
+    ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: lastData, column: 5 } }
+    ws.views = [{ state: 'frozen', ySplit: headRow }]
+
+    const buffer = await wb.xlsx.writeBuffer()
+    const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `ETF_Form_II_${fromYear}_${fromMonth}_to_${toYear}_${toMonth}${selectedClient ? `_${plantKey(selectedClient)}` : ''}.xlsx`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const box: React.CSSProperties ={ border: '1px solid #000', padding: '2mm 3mm', fontSize: '9.5pt', lineHeight: 1.6 }
   const head: React.CSSProperties = { fontWeight: 'bold', textAlign: 'center', borderBottom: '1px solid #000', marginBottom: '1mm' }
   const kv = (label: string, value: React.ReactNode) => (
     <div style={{ display: 'flex', gap: '2mm' }}><span style={{ width: '45mm', textAlign: 'right', fontWeight: 'bold' }}>{label} :</span><span>{value}</span></div>
@@ -201,6 +284,7 @@ export default function EtfFormIIPage() {
       isLoading={loading}
       filterControls={filterControls}
       onGenerate={loadData}
+      onExportExcel={exportExcel}
       emptyMessage="No ETF contribution for the selected period."
     />
   )

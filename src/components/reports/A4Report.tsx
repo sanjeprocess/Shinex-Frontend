@@ -35,6 +35,7 @@ export interface A4ReportProps {
   emptyMessage?: string
   onGenerate?: () => void
   onExportPdf?: () => void
+  onExportExcel?: () => void | Promise<void> // a report's own Excel layout instead of the page copy
   filterControls?: React.ReactNode
   tableClassName?: string // e.g. 'compact' or 'salary-sheet' for reports with many columns
   metaRight?: React.ReactNode // replaces the print date on the right of the header
@@ -82,6 +83,7 @@ export default function A4Report({
   emptyMessage = 'No data for the selected filters.',
   onGenerate,
   onExportPdf,
+  onExportExcel,
   filterControls,
   tableClassName = '',
   metaRight,
@@ -94,10 +96,11 @@ export default function A4Report({
 
   // Excel copy of the report exactly as shown on the pages
   const handleExportExcel = async () => {
-    if (!sheetsRef.current) return
+    if (!onExportExcel && !sheetsRef.current) return
     setExcelBusy(true)
     try {
-      await downloadReportExcel(sheetsRef.current, reportFileName(title || subtitle), title || 'Report')
+      if (onExportExcel) await onExportExcel()
+      else await downloadReportExcel(sheetsRef.current as HTMLDivElement, reportFileName(title || subtitle), title || 'Report')
     } catch (error) {
       console.error('Excel export failed', error)
       window.alert('Could not create the Excel file.')
