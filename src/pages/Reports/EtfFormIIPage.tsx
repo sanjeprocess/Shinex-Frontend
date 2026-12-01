@@ -6,7 +6,6 @@ import { list as listEmployees, Employee } from '../../mocks/employees'
 import { ClientSearch, defaultReportCenter, plantKey, reportYears } from '../../components/reports/ReportFilters'
 import api from '../../api/axios'
 import { formatCurrency } from '../../utils/reportHelpers'
-import { XL, XL_BORDER, xlBanner, xlFinish, xlHeaderCell, xlTotalRow } from '../../utils/reportExcel'
 
 type EtfLine = { epfNo: string; memberNumber: number; initials: string; surname: string; nicNo: string; contribution: number }
 
@@ -149,61 +148,104 @@ export default function EtfFormIIPage() {
     </>
   )
 
-  // Excel: title banner, Employer / Period / Totals boxes side by side, then the member table with
-  // filter / search on every column; the total below follows the filter
+  // Excel in the ETF Form II layout: big title, Employer Number / Form II Period boxes on the left,
+  // Report Totals on the right, light-blue column headers and light-cyan member rows. Filter / search on
+  // every column; the total below follows the filter.
   const exportExcel = async () => {
     const { default: ExcelJS } = await import('exceljs')
     const wb = new ExcelJS.Workbook()
-    const ws = wb.addWorksheet('ETF Form II', { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } })
-    ws.columns = [{ width: 18 }, { width: 22 }, { width: 36 }, { width: 20 }, { width: 18 }]
+    const ws = wb.addWorksheet('ETF Form II', {
+      pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+      views: [{ showGridLines: false }],
+    })
+    ws.columns = [{ width: 23 }, { width: 22 }, { width: 38 }, { width: 18 }, { width: 16 }]
+    const FONT = 'Arial'
+    const NAVY = 'FF1F3864'
+    const BROWN = 'FFC55A11'
+    const GREEN = 'FFCCFFCC'
+    const BLUE = 'FF9DC3E6'
+    const CYAN = 'FFCCFFFF'
     const money = '#,##0.00;-#,##0.00'
     const fill = (argb: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb } })
+    const thin = (argb = 'FF7F7F7F') => ({ style: 'thin' as const, color: { argb } })
+    const white = { top: thin('FFFFFFFF'), bottom: thin('FFFFFFFF'), left: thin('FFFFFFFF'), right: thin('FFFFFFFF') }
 
-    xlBanner(ws, 1, "Employee's Trust Fund - Form II", 5)
-    const sub = ws.getCell('A2')
-    sub.value = centerName || businessCenter
-    sub.font = { name: XL.font, bold: true, size: 11, color: { argb: XL.title } }
-    ws.mergeCells(2, 1, 2, 5)
-
-    // A small boxed section: heading across two columns, then label | value rows
-    const box = (startRow: number, col: number, title: string, items: [string, any, string?][]) => {
-      ws.mergeCells(startRow, col, startRow, col + 1)
-      const h = ws.getCell(startRow, col)
-      h.value = title
-      h.font = { name: XL.font, bold: true, size: 10, color: { argb: 'FFFFFFFF' } }
-      h.fill = fill(XL.header)
-      h.alignment = { horizontal: 'center', vertical: 'middle' }
-      items.forEach(([label, value, numFmt], i) => {
-        const l = ws.getCell(startRow + 1 + i, col)
-        const v = ws.getCell(startRow + 1 + i, col + 1)
-        l.value = label
-        l.font = { name: XL.font, bold: true, size: 10, color: { argb: XL.label } }
-        l.alignment = { horizontal: 'right' }
-        l.fill = fill(XL.section)
-        v.value = value
-        v.font = { name: XL.font, bold: true, size: 10 }
-        v.alignment = { horizontal: 'left' }
-        if (numFmt) v.numFmt = numFmt
-        l.border = XL_BORDER
-        v.border = XL_BORDER
-      })
-      h.border = XL_BORDER
+    // Title
+    ws.mergeCells('A2:E2')
+    const title = ws.getCell('A2')
+    title.value = "Employee's Trust Fund"
+    title.font = { name: FONT, bold: true, size: 24, color: { argb: BROWN } }
+    title.alignment = { horizontal: 'center', vertical: 'middle' }
+    ws.getRow(2).height = 36
+    ws.mergeCells('A3:E3')
+    const subtitle = ws.getCell('A3')
+    subtitle.value = 'Form II'
+    subtitle.font = { name: FONT, bold: true, size: 14, color: { argb: BROWN } }
+    subtitle.alignment = { horizontal: 'center' }
+    if (centerName || businessCenter) {
+      ws.mergeCells('A4:E4')
+      const company = ws.getCell('A4')
+      company.value = centerName || businessCenter
+      company.font = { name: FONT, bold: true, size: 10, color: { argb: NAVY } }
+      company.alignment = { horizontal: 'center' }
     }
 
-    const headRow = 13
+    // Boxed section: centred heading, then "Label :" | value on light green, an outline around the box
+    const box = (row: number, col: number, heading: string, items: [string, any, string?][]) => {
+      ws.mergeCells(row, col, row, col + 1)
+      const h = ws.getCell(row, col)
+      h.value = heading
+      h.font = { name: FONT, bold: true, size: 11, color: { argb: NAVY } }
+      h.alignment = { horizontal: 'center' }
+      items.forEach(([label, value, numFmt], i) => {
+        const l = ws.getCell(row + 1 + i, col)
+        const v = ws.getCell(row + 1 + i, col + 1)
+        l.value = `${label} :`
+        l.font = { name: FONT, bold: true, size: 11, color: { argb: NAVY } }
+        l.alignment = { horizontal: 'right' }
+        v.value = value
+        v.font = { name: FONT, size: 11 }
+        v.fill = fill(GREEN)
+        v.alignment = { horizontal: 'left' }
+        if (numFmt) v.numFmt = numFmt
+      })
+      const last = row + items.length
+      for (let r = row; r <= last; r++) {
+        for (let c = col; c <= col + 1; c++) {
+          const cell = ws.getCell(r, c)
+          cell.border = {
+            top: r === row ? thin() : undefined,
+            bottom: r === last ? thin() : undefined,
+            left: c === col ? thin() : undefined,
+            right: c === col + 1 ? thin() : undefined,
+          }
+        }
+      }
+    }
+
+    const headRow = 16
     const firstData = headRow + 1
     const lastData = headRow + Math.max(visible.length, 1)
-    box(4, 1, 'Employer Number', [['First 2 Characters', employer.prefix], ['Last 6 Digits', employer.digits]])
-    box(8, 1, 'Form II Period', [['From', `${fromYear} / ${fromMonth}`], ['To', `${toYear} / ${toMonth}`]])
-    box(4, 4, 'Report Totals', [
+    box(6, 1, 'Employer Number', [['First 2 Characters', employer.prefix], ['Last 6 Digits', employer.digits]])
+    box(10, 1, 'Form II Period', [['From Year', Number(fromYear)], ['Month', fromMonth], ['To Year', Number(toYear)], ['Month', toMonth]])
+    box(11, 4, 'Report Totals', [
       ['Members', { formula: `COUNTA(A${firstData}:A${lastData})` }, '0'],
       ['Contribution', { formula: `SUM(E${firstData}:E${lastData})` }, money],
     ])
 
+    // Column headers: light blue, dark blue bold text
     const headers = ['Member Number', 'Members Initials', 'Members Surname', 'NIC Number', 'Contribution']
-    headers.forEach((h, i) => xlHeaderCell(ws.getCell(headRow, i + 1)))
-    headers.forEach((h, i) => { ws.getCell(headRow, i + 1).value = h })
-    ws.getRow(headRow).height = 30
+    headers.forEach((h, i) => {
+      const c = ws.getCell(headRow, i + 1)
+      c.value = h
+      c.font = { name: FONT, bold: true, size: 11, color: { argb: NAVY } }
+      c.fill = fill(BLUE)
+      c.alignment = { horizontal: 'center', vertical: 'middle' }
+      c.border = white
+    })
+    ws.getRow(headRow).height = 20
+
+    // Member rows on light cyan
     visible.forEach((l, i) => {
       const r = firstData + i
       const member = Number.isFinite(l.memberNumber) && l.memberNumber < 1e15 ? l.memberNumber : l.epfNo
@@ -211,25 +253,40 @@ export default function EtfFormIIPage() {
       values.forEach((v, c) => {
         const cell = ws.getCell(r, c + 1)
         cell.value = v
-        cell.border = XL_BORDER
-        if (i % 2 === 1) cell.fill = fill(XL.zebra)
+        cell.font = { name: FONT, size: 10 }
+        cell.fill = fill(CYAN)
+        cell.border = white
         if (c === 4) cell.numFmt = money
-        if (c === 0 || c === 4) cell.alignment = { horizontal: 'right' }
+        cell.alignment = { horizontal: c === 0 || c === 4 ? 'right' : 'left' }
       })
-      ws.getCell(r, 4).numFmt = '@'
+      ws.getCell(r, 4).numFmt = '@'   // NIC stays text, never 1.55556E+11
     })
+
     // Total of the rows shown: follows the filter / search (one empty row between, so the filter never hides it)
     const totalRow = lastData + 2
-    ws.getCell(totalRow, 1).value = 'Total (shown rows)'
-    ws.getCell(totalRow, 4).value = { formula: `SUBTOTAL(103,A${firstData}:A${lastData})` } as any
-    ws.getCell(totalRow, 4).numFmt = '0" members"'
-    ws.getCell(totalRow, 5).value = { formula: `SUBTOTAL(109,E${firstData}:E${lastData})` } as any
-    ws.getCell(totalRow, 5).numFmt = money
-    xlTotalRow(ws, totalRow, 5)
+    const totals: [number, any, string?][] = [
+      [1, 'Total (shown rows)'],
+      [4, { formula: `SUBTOTAL(103,A${firstData}:A${lastData})` }, '0" members"'],
+      [5, { formula: `SUBTOTAL(109,E${firstData}:E${lastData})` }, money],
+    ]
+    for (let c = 1; c <= 5; c++) {
+      const cell = ws.getCell(totalRow, c)
+      cell.fill = fill(BLUE)
+      cell.font = { name: FONT, bold: true, size: 10, color: { argb: NAVY } }
+      cell.border = white
+    }
+    totals.forEach(([c, v, numFmt]) => {
+      const cell = ws.getCell(totalRow, c)
+      cell.value = v
+      if (numFmt) cell.numFmt = numFmt
+      if (c > 1) cell.alignment = { horizontal: 'right' }
+    })
+
     ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: lastData, column: 5 } }
-    ws.views = [{ state: 'frozen', ySplit: headRow }]
+    ws.views = [{ state: 'frozen', ySplit: headRow, showGridLines: false }]
     ws.pageSetup.printTitlesRow = `${headRow}:${headRow}`
-    xlFinish(ws)
+    ws.pageSetup.margins = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.3 }
+    ws.headerFooter = { oddFooter: '&L&8Shinex HRIS&C&8Page &P of &N&R&8&D' }
 
     const buffer = await wb.xlsx.writeBuffer()
     const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
