@@ -12,16 +12,6 @@ type EtfLine = { epfNo: string; memberNumber: number; initials: string; surname:
 const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
 const selectClass = 'border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'
 
-// ETF employer number (e.g. H / 006979) is kept per business center on this computer
-const employerKey = (bc: string) => `hsb_etf_employer_${bc || 'ALL'}`
-function readEmployer(bc: string): { prefix: string; digits: string } {
-  try {
-    const saved = JSON.parse(localStorage.getItem(employerKey(bc)) || 'null')
-    if (saved && typeof saved === 'object') return { prefix: String(saved.prefix || ''), digits: String(saved.digits || '') }
-  } catch { /* not saved yet */ }
-  return { prefix: '', digits: '' }
-}
-
 /** Employee's Trust Fund - Form II: member number, initials, surname, NIC and ETF 3% contribution for the period. */
 export default function EtfFormIIPage() {
   const now = new Date()
@@ -36,14 +26,11 @@ export default function EtfFormIIPage() {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [lines, setLines] = useState<EtfLine[]>([])
   const [loading, setLoading] = useState(false)
-  const [employer, setEmployer] = useState(() => readEmployer(defaultReportCenter()))
-
   useEffect(() => {
     listBC().then(setBusinessCenters).catch(() => setBusinessCenters([]))
   }, [])
 
   useEffect(() => {
-    setEmployer(readEmployer(businessCenter))
     Promise.all([
       listCustomers(businessCenter).catch(() => [] as Customer[]),
       listEmployees(businessCenter).catch(() => [] as Employee[]),
@@ -53,11 +40,6 @@ export default function EtfFormIIPage() {
       setSelectedClient(current => custs.some(c => c.code === current) ? current : '')
     })
   }, [businessCenter])
-
-  const saveEmployer = (next: { prefix: string; digits: string }) => {
-    setEmployer(next)
-    try { localStorage.setItem(employerKey(businessCenter), JSON.stringify(next)) } catch { /* private window */ }
-  }
 
   const loadData = async () => {
     setLoading(true)
@@ -135,15 +117,6 @@ export default function EtfFormIIPage() {
       <div className="flex items-center gap-1.5">
         <label className="text-xs font-semibold text-slate-600">Client:</label>
         <ClientSearch value={selectedClient} onChange={setSelectedClient} customers={customers} />
-      </div>
-      <div className="flex items-center gap-1.5">
-        <label className="text-xs font-semibold text-slate-600" title="ETF employer number, e.g. H 006979">Employer No:</label>
-        <input value={employer.prefix} maxLength={2} placeholder="H"
-          onChange={e => saveEmployer({ ...employer, prefix: e.target.value.toUpperCase() })}
-          className={`${selectClass} w-12 text-center`} />
-        <input value={employer.digits} maxLength={6} placeholder="006979"
-          onChange={e => saveEmployer({ ...employer, digits: e.target.value.replace(/\D/g, '') })}
-          className={`${selectClass} w-20`} />
       </div>
     </>
   )
@@ -238,11 +211,6 @@ export default function EtfFormIIPage() {
     URL.revokeObjectURL(url)
   }
 
-  const box: React.CSSProperties ={ border: '1px solid #000', padding: '2mm 3mm', fontSize: '9.5pt', lineHeight: 1.6 }
-  const head: React.CSSProperties = { fontWeight: 'bold', textAlign: 'center', borderBottom: '1px solid #000', marginBottom: '1mm' }
-  const kv = (label: string, value: React.ReactNode) => (
-    <div style={{ display: 'flex', gap: '2mm' }}><span style={{ width: '45mm', textAlign: 'right', fontWeight: 'bold' }}>{label} :</span><span>{value}</span></div>
-  )
   const centerName = businessCenters.find((b: any) => b.code === businessCenter)?.name || ''
 
   const customTopBlock = () => (
@@ -251,29 +219,6 @@ export default function EtfFormIIPage() {
         <div style={{ fontSize: '15pt', fontWeight: 'bold' }}>Employee&apos;s Trust Fund</div>
         <div style={{ fontSize: '11pt', fontWeight: 'bold' }}>Form II</div>
         {centerName && <div style={{ fontSize: '9.5pt' }}>{centerName}</div>}
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4mm' }}>
-        <div style={{ display: 'grid', gap: '3mm' }}>
-          <div style={box}>
-            <div style={head}>Employer Number</div>
-            {kv('First 2 Characters', employer.prefix)}
-            {kv('Last 6 Digits', employer.digits)}
-          </div>
-          <div style={box}>
-            <div style={head}>Form II Period</div>
-            {kv('From Year', fromYear)}
-            {kv('Month', fromMonth)}
-            {kv('To Year', toYear)}
-            {kv('Month', toMonth)}
-          </div>
-        </div>
-        <div style={{ alignSelf: 'end' }}>
-          <div style={box}>
-            <div style={head}>Report Totals</div>
-            {kv('Members', visible.length)}
-            {kv('Contribution', formatCurrency(total))}
-          </div>
-        </div>
       </div>
     </div>
   )
