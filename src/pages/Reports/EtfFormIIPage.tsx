@@ -37,7 +37,6 @@ export default function EtfFormIIPage() {
   const [lines, setLines] = useState<EtfLine[]>([])
   const [loading, setLoading] = useState(false)
   const [employer, setEmployer] = useState(() => readEmployer(defaultReportCenter()))
-  const [search, setSearch] = useState('')
 
   useEffect(() => {
     listBC().then(setBusinessCenters).catch(() => setBusinessCenters([]))
@@ -87,10 +86,7 @@ export default function EtfFormIIPage() {
   }, [businessCenter, fromYear, fromMonth, toYear, toMonth])
 
   const plantOf = (epfNo: string) => employees.find(e => (e.epfNo || '').trim().toUpperCase() === epfNo.trim().toUpperCase())?.plantCode
-  // Search: member number, EPF No, initials, surname or NIC
-  const query = search.trim().toLowerCase()
-  const visible = (selectedClient ? lines.filter(l => plantKey(plantOf(l.epfNo)) === plantKey(selectedClient)) : lines)
-    .filter(l => !query || `${l.memberNumber} ${l.epfNo} ${l.initials} ${l.surname} ${l.nicNo}`.toLowerCase().includes(query))
+  const visible = selectedClient ? lines.filter(l => plantKey(plantOf(l.epfNo)) === plantKey(selectedClient)) : lines
   const total = Math.round(visible.reduce((sum, l) => sum + l.contribution, 0) * 100) / 100
 
   const columns: A4ReportColumn[] = [
@@ -141,24 +137,18 @@ export default function EtfFormIIPage() {
         <ClientSearch value={selectedClient} onChange={setSelectedClient} customers={customers} />
       </div>
       <div className="flex items-center gap-1.5">
-        <label className="text-xs font-semibold text-slate-600" title="ETF employer number, e.g. 006979">Employer No:</label>
+        <label className="text-xs font-semibold text-slate-600" title="ETF employer number, e.g. H 006979">Employer No:</label>
+        <input value={employer.prefix} maxLength={2} placeholder="H"
+          onChange={e => saveEmployer({ ...employer, prefix: e.target.value.toUpperCase() })}
+          className={`${selectClass} w-12 text-center`} />
         <input value={employer.digits} maxLength={6} placeholder="006979"
           onChange={e => saveEmployer({ ...employer, digits: e.target.value.replace(/\D/g, '') })}
           className={`${selectClass} w-20`} />
       </div>
-      <div className="flex items-center gap-1.5">
-        <label className="text-xs font-semibold text-slate-600">Search:</label>
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Member no, name or NIC"
-          className={`${selectClass} w-44`} />
-        {search && (
-          <button type="button" onClick={() => setSearch('')} className="text-xs text-slate-500 hover:text-slate-800 px-1" title="Clear search">✕</button>
-        )}
-      </div>
     </>
   )
 
-  // Excel in the ETF Form II layout: big title, Employer Number / Form II Period boxes on the left,
-  // Report Totals on the right, light-blue column headers and light-cyan member rows. Filter / search on
+  // Excel: only the member table - light-blue column headers and light-cyan member rows. Filter / search on
   // every column; the total below follows the filter.
   const exportExcel = async () => {
     const { default: ExcelJS } = await import('exceljs')
@@ -170,8 +160,6 @@ export default function EtfFormIIPage() {
     ws.columns = [{ width: 23 }, { width: 22 }, { width: 38 }, { width: 18 }, { width: 16 }]
     const FONT = 'Arial'
     const NAVY = 'FF1F3864'
-    const BROWN = 'FFC55A11'
-    const GREEN = 'FFCCFFCC'
     const BLUE = 'FF9DC3E6'
     const CYAN = 'FFCCFFFF'
     const money = '#,##0.00;-#,##0.00'
@@ -179,68 +167,10 @@ export default function EtfFormIIPage() {
     const thin = (argb = 'FF7F7F7F') => ({ style: 'thin' as const, color: { argb } })
     const white = { top: thin('FFFFFFFF'), bottom: thin('FFFFFFFF'), left: thin('FFFFFFFF'), right: thin('FFFFFFFF') }
 
-    // Title
-    ws.mergeCells('A2:E2')
-    const title = ws.getCell('A2')
-    title.value = "Employee's Trust Fund"
-    title.font = { name: FONT, bold: true, size: 24, color: { argb: BROWN } }
-    title.alignment = { horizontal: 'center', vertical: 'middle' }
-    ws.getRow(2).height = 36
-    ws.mergeCells('A3:E3')
-    const subtitle = ws.getCell('A3')
-    subtitle.value = 'Form II'
-    subtitle.font = { name: FONT, bold: true, size: 14, color: { argb: BROWN } }
-    subtitle.alignment = { horizontal: 'center' }
-    if (centerName || businessCenter) {
-      ws.mergeCells('A4:E4')
-      const company = ws.getCell('A4')
-      company.value = centerName || businessCenter
-      company.font = { name: FONT, bold: true, size: 10, color: { argb: NAVY } }
-      company.alignment = { horizontal: 'center' }
-    }
-
-    // Boxed section: centred heading, then "Label :" | value on light green, an outline around the box
-    const box = (row: number, col: number, heading: string, items: [string, any, string?][]) => {
-      ws.mergeCells(row, col, row, col + 1)
-      const h = ws.getCell(row, col)
-      h.value = heading
-      h.font = { name: FONT, bold: true, size: 11, color: { argb: NAVY } }
-      h.alignment = { horizontal: 'center' }
-      items.forEach(([label, value, numFmt], i) => {
-        const l = ws.getCell(row + 1 + i, col)
-        const v = ws.getCell(row + 1 + i, col + 1)
-        l.value = `${label} :`
-        l.font = { name: FONT, bold: true, size: 11, color: { argb: NAVY } }
-        l.alignment = { horizontal: 'right' }
-        v.value = value
-        v.font = { name: FONT, size: 11 }
-        v.fill = fill(GREEN)
-        v.alignment = { horizontal: 'left' }
-        if (numFmt) v.numFmt = numFmt
-      })
-      const last = row + items.length
-      for (let r = row; r <= last; r++) {
-        for (let c = col; c <= col + 1; c++) {
-          const cell = ws.getCell(r, c)
-          cell.border = {
-            top: r === row ? thin() : undefined,
-            bottom: r === last ? thin() : undefined,
-            left: c === col ? thin() : undefined,
-            right: c === col + 1 ? thin() : undefined,
-          }
-        }
-      }
-    }
-
-    const headRow = 16
+    // Only the member table: header on row 1, members from row 2 (no title / employer / period / totals boxes)
+    const headRow = 1
     const firstData = headRow + 1
     const lastData = headRow + Math.max(visible.length, 1)
-    box(6, 1, 'Employer Number', [['Employer No', employer.digits]])
-    box(10, 1, 'Form II Period', [['From Year', Number(fromYear)], ['Month', fromMonth], ['To Year', Number(toYear)], ['Month', toMonth]])
-    box(11, 4, 'Report Totals', [
-      ['Members', { formula: `COUNTA(A${firstData}:A${lastData})` }, '0'],
-      ['Contribution', { formula: `SUM(E${firstData}:E${lastData})` }, money],
-    ])
 
     // Column headers: light blue, dark blue bold text
     const headers = ['Member Number', 'Members Initials', 'Members Surname', 'NIC Number', 'Contribution']
@@ -326,7 +256,8 @@ export default function EtfFormIIPage() {
         <div style={{ display: 'grid', gap: '3mm' }}>
           <div style={box}>
             <div style={head}>Employer Number</div>
-            {kv('Employer No', employer.digits)}
+            {kv('First 2 Characters', employer.prefix)}
+            {kv('Last 6 Digits', employer.digits)}
           </div>
           <div style={box}>
             <div style={head}>Form II Period</div>
