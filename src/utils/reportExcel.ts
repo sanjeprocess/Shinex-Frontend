@@ -20,13 +20,16 @@ function rowsOf(table: HTMLTableElement, section: 'thead' | 'tbody' | 'all'): Ce
     ? Array.from(table.rows)
     : Array.from(table.querySelectorAll(`:scope > ${section} > tr`)) as HTMLTableRowElement[]
   return trs.map(tr => {
-    const bold = tr.classList.contains('total-row') || tr.classList.contains('t') || section === 'thead'
-    return Array.from(tr.cells).map(td => ({
+    const total = tr.classList.contains('total-row') || tr.classList.contains('t')
+    const bold = total || section === 'thead'
+    const row: Cell[] & { total?: boolean } = Array.from(tr.cells).map(td => ({
       text: (td as HTMLElement).innerText ?? td.textContent ?? '',
       colSpan: Math.max(1, (td as HTMLTableCellElement).colSpan || 1),
       rowSpan: Math.max(1, (td as HTMLTableCellElement).rowSpan || 1),
       bold: bold || td.tagName === 'TH',
     }))
+    if (total) row.total = true
+    return row
   })
 }
 
@@ -65,16 +68,38 @@ export async function downloadReportExcel(root: HTMLElement, fileName: string, s
   const note = (text: string, bold = false) => {
     const cell = sheet.getCell(r, 1)
     cell.value = text
-    if (bold) cell.font = { bold: true, size: 12 }
+    if (bold) cell.font = { bold: true, size: 13 }
     r++
   }
 
+  // "Label :" followed by its value on the next line -> label and value on one row (value kept as text)
+  const writeLines = (lines: string[]) => {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      const next = lines[i + 1]
+      if (/:\s*$/.test(line) && next !== undefined && !/:\s*$/.test(next)) {
+        const label = sheet.getCell(r, 1)
+        label.value = line.replace(/\s*:\s*$/, '')
+        label.font = { bold: true }
+        label.alignment = { horizontal: 'right' }
+        sheet.getCell(r, 2).value = next
+        sheet.getCell(r, 2).alignment = { horizontal: 'left' }
+        r++
+        i++
+        continue
+      }
+      note(line)
+    }
+  }
+
+  let lastCol = 1
   // Writes table rows with their merged cells; returns nothing, advances r
   const writeRows = (rows: Cell[][], withBorder: boolean, startCol = 1) => {
     const taken = new Set<string>()
     rows.forEach((cells, i) => {
       let c = startCol
       cells.forEach(cell => {
+        lastCol = Math.max(lastCol, c + cell.colSpan - 1)
         while (taken.has(`${i},${c}`)) c++
         const target = sheet.getCell(r + i, c)
         const { value, numFmt } = cellValue(cell.text)
@@ -114,30 +139,62 @@ export async function downloadReportExcel(root: HTMLElement, fileName: string, s
     if (!firstMain || child === firstMain || child.contains(firstMain)) return
     if (child.compareDocumentPosition(firstMain) & Node.DOCUMENT_POSITION_PRECEDING) return
     if (child.classList.contains('a4-footer-page') || child.classList.contains('no-print')) return
-    const header = child.classList.contains('a4-header')
-    textLines(child).forEach((line, idx) => note(line, header && idx <= 1))
+    if (child.classList.contains('a4-header')) {
+      // Title first and bold, then the date / notes beside it
+      const title = (child.querySelector('h1')?.textContent || '').replace(/\s+/g, ' ').trim()
+      if (title) note(title, true)
+      const copy = child.cloneNode(true) as HTMLElement
+      copy.querySelectorAll('h1').forEach(n => n.remove())
+      writeLines(textLines(copy))
+      return
+    }
+    if (child.tagName === 'TABLE') {
+      writeRows(rowsOf(child as HTMLTableElement, 'all'), true)
+      return
+    }
+    writeLines(textLines(child))
     child.querySelectorAll('table').forEach(t => writeRows(rowsOf(t as HTMLTableElement, 'all'), true))
   })
   if (r > 1) r++
 
-  // The report table: header once, then the rows of every page (the total row is on the last page)
+  // The report table: header once, then the rows of every page; total rows go below a gap so the filter
+  // (search dropdowns on the header) never hides them
   if (firstMain) {
     const headerRows = rowsOf(firstMain, 'thead')
     const headerStart = r
+    lastCol = 1
     writeRows(headerRows, true)
-    for (let rr = headerStart; rr < r; rr++) {
-      sheet.getRow(rr).eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } } })
+    const headerEnd = r - 1
+    for (let rr = headerStart; rr <= headerEnd; rr++) {
+      sheet.getRow(rr).eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDDEBF7' } } })
     }
-    sheet.views = [{ state: 'frozen', ySplit: r - 1 }]
+    sheet.views = [{ state: 'frozen', ySplit: headerEnd }]
+    sheet.pageSetup.printTitlesRow = `${headerStart}:${headerEnd}`
+
+    const dataRows: Cell[][] = []
+    const totalRows: Cell[][] = []
     containers.forEach(page => {
       const table = mainOf(page)
       if (!table) return
       const body = table.tBodies.length ? rowsOf(table, 'tbody') : rowsOf(table, 'all').slice(headerRows.length)
-      writeRows(body, true)
+      body.forEach(row => ((row as any).total ? totalRows : dataRows).push(row))
     })
+    const dataStart = r
+    writeRows(dataRows, true)
+    if (dataRows.length && headerRows.length) {
+      sheet.autoFilter = { from: { row: headerEnd, column: 1 }, to: { row: r - 1, column: lastCol } }
+    }
     const footTable = mainOf(containers[containers.length - 1]) || firstMain
     const foot = footTable.tFoot ? rowsOf(footTable, 'all').slice(-(footTable.tFoot.rows.length)) : []
-    if (foot.length) writeRows(foot.map(row => row.map(c => ({ ...c, bold: true }))), true)
+    const totals = [...totalRows, ...foot].map(row => row.map(c => ({ ...c, bold: true })))
+    if (totals.length) {
+      if (r > dataStart) r++
+      const totalStart = r
+      writeRows(totals, true)
+      for (let rr = totalStart; rr < r; rr++) {
+        sheet.getRow(rr).eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } } })
+      }
+    }
   }
 
   // Blocks below the table on the last page (signatures, notes)
@@ -148,8 +205,12 @@ export async function downloadReportExcel(root: HTMLElement, fileName: string, s
     Array.from(last.children).forEach(child => {
       if (child === lastMain || child.contains(lastMain)) { after = true; return }
       if (!after || child.classList.contains('a4-footer-page') || child.classList.contains('no-print')) return
-      const lines = textLines(child)
-      if (lines.length) { r++; lines.forEach(line => note(line)) }
+      // A summary table under the report (e.g. salary sheet carder figures) keeps its label / value cells
+      const tables = child.tagName === 'TABLE' ? [child as HTMLTableElement] : (Array.from(child.querySelectorAll('table')) as HTMLTableElement[])
+      const lines = child.tagName === 'TABLE' ? [] : textLines(child)
+      if (lines.length || tables.length) r++
+      writeLines(lines)
+      tables.forEach(t => writeRows(rowsOf(t, 'all').map(row => row.map(c => ({ ...c, bold: false }))), false))
     })
   }
 

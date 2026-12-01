@@ -3,6 +3,7 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { Printer, Download, RefreshCw, FileSpreadsheet } from 'lucide-react'
 import { downloadReportExcel, reportFileName } from '../../utils/reportExcel'
+import { downloadPagesPdf } from '../../utils/reportPdf'
 import './a4report.css'
 
 export type A4ReportColumn = {
@@ -155,13 +156,29 @@ export default function A4Report({
     window.print()
   }
 
-  // Default PDF export handler using jsPDF + autoTable
-  const handleExportDefaultPdf = () => {
+  // PDF: the A4 pages exactly as shown (heading boxes, merged headers, totals); the plain table PDF if that fails
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const handleExportDefaultPdf = async () => {
     if (onExportPdf) {
       onExportPdf()
       return
     }
+    if (sheetsRef.current) {
+      setPdfBusy(true)
+      try {
+        await downloadPagesPdf(sheetsRef.current, orientation, reportFileName(title || subtitle).replace(/\.xlsx$/, '.pdf'))
+        return
+      } catch (error) {
+        console.warn('Page PDF failed, saving the table PDF instead', error)
+      } finally {
+        setPdfBusy(false)
+      }
+    }
+    exportTablePdf()
+  }
 
+  // Plain table PDF using jsPDF + autoTable
+  const exportTablePdf = () => {
     const doc = new jsPDF({
       orientation,
       unit: 'mm',
@@ -288,11 +305,11 @@ export default function A4Report({
             </button>
             <button
               onClick={handleExportDefaultPdf}
-              disabled={isLoading || normalizedRows.length === 0}
+              disabled={isLoading || pdfBusy || normalizedRows.length === 0}
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg text-sm transition-colors shadow-sm disabled:opacity-40"
             >
               <Download className="w-4 h-4" />
-              Export PDF
+              {pdfBusy ? 'Creating PDF...' : 'Export PDF'}
             </button>
           </div>
         </div>
