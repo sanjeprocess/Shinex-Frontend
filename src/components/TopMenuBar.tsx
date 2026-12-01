@@ -70,6 +70,7 @@ const MENU: MenuGroup[] = [
       { label: 'Telephone Deduct Report',  to: '/reports/telephone-deduct', mod: 'reports' },
       { label: 'Uniform Report',           to: '/reports/uniform', mod: 'reports' },
       { label: 'EPF C Form',               to: '/reports/epf-c-form', mod: 'reports' },
+      { label: 'ETF Form II',              to: '/reports/etf-form-ii', mod: 'reports' },
     ],
   },
 ]
