@@ -37,6 +37,7 @@ export default function EtfFormIIPage() {
   const [lines, setLines] = useState<EtfLine[]>([])
   const [loading, setLoading] = useState(false)
   const [employer, setEmployer] = useState(() => readEmployer(defaultReportCenter()))
+  const [search, setSearch] = useState('')
 
   useEffect(() => {
     listBC().then(setBusinessCenters).catch(() => setBusinessCenters([]))
@@ -86,7 +87,10 @@ export default function EtfFormIIPage() {
   }, [businessCenter, fromYear, fromMonth, toYear, toMonth])
 
   const plantOf = (epfNo: string) => employees.find(e => (e.epfNo || '').trim().toUpperCase() === epfNo.trim().toUpperCase())?.plantCode
-  const visible = selectedClient ? lines.filter(l => plantKey(plantOf(l.epfNo)) === plantKey(selectedClient)) : lines
+  // Search: member number, EPF No, initials, surname or NIC
+  const query = search.trim().toLowerCase()
+  const visible = (selectedClient ? lines.filter(l => plantKey(plantOf(l.epfNo)) === plantKey(selectedClient)) : lines)
+    .filter(l => !query || `${l.memberNumber} ${l.epfNo} ${l.initials} ${l.surname} ${l.nicNo}`.toLowerCase().includes(query))
   const total = Math.round(visible.reduce((sum, l) => sum + l.contribution, 0) * 100) / 100
 
   const columns: A4ReportColumn[] = [
@@ -137,13 +141,18 @@ export default function EtfFormIIPage() {
         <ClientSearch value={selectedClient} onChange={setSelectedClient} customers={customers} />
       </div>
       <div className="flex items-center gap-1.5">
-        <label className="text-xs font-semibold text-slate-600" title="ETF employer number, e.g. H 006979">Employer No:</label>
-        <input value={employer.prefix} maxLength={2} placeholder="H"
-          onChange={e => saveEmployer({ ...employer, prefix: e.target.value.toUpperCase() })}
-          className={`${selectClass} w-12 text-center`} />
+        <label className="text-xs font-semibold text-slate-600" title="ETF employer number, e.g. 006979">Employer No:</label>
         <input value={employer.digits} maxLength={6} placeholder="006979"
           onChange={e => saveEmployer({ ...employer, digits: e.target.value.replace(/\D/g, '') })}
           className={`${selectClass} w-20`} />
+      </div>
+      <div className="flex items-center gap-1.5">
+        <label className="text-xs font-semibold text-slate-600">Search:</label>
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Member no, name or NIC"
+          className={`${selectClass} w-44`} />
+        {search && (
+          <button type="button" onClick={() => setSearch('')} className="text-xs text-slate-500 hover:text-slate-800 px-1" title="Clear search">✕</button>
+        )}
       </div>
     </>
   )
@@ -226,7 +235,7 @@ export default function EtfFormIIPage() {
     const headRow = 16
     const firstData = headRow + 1
     const lastData = headRow + Math.max(visible.length, 1)
-    box(6, 1, 'Employer Number', [['First 2 Characters', employer.prefix], ['Last 6 Digits', employer.digits]])
+    box(6, 1, 'Employer Number', [['Employer No', employer.digits]])
     box(10, 1, 'Form II Period', [['From Year', Number(fromYear)], ['Month', fromMonth], ['To Year', Number(toYear)], ['Month', toMonth]])
     box(11, 4, 'Report Totals', [
       ['Members', { formula: `COUNTA(A${firstData}:A${lastData})` }, '0'],
@@ -317,8 +326,7 @@ export default function EtfFormIIPage() {
         <div style={{ display: 'grid', gap: '3mm' }}>
           <div style={box}>
             <div style={head}>Employer Number</div>
-            {kv('First 2 Characters', employer.prefix)}
-            {kv('Last 6 Digits', employer.digits)}
+            {kv('Employer No', employer.digits)}
           </div>
           <div style={box}>
             <div style={head}>Form II Period</div>
