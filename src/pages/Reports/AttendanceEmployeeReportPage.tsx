@@ -4,7 +4,7 @@ import A4Report from '../../components/reports/A4Report'
 import { Attendance } from '../../mocks/attendance'
 import { list as listEmployees } from '../../mocks/employees'
 import { list as listCustomers, Customer } from '../../mocks/customers'
-import { reportYears } from '../../components/reports/ReportFilters'
+import { ClientSearch, plantKey, reportYears } from '../../components/reports/ReportFilters'
 import SearchableEmployeeSelect from '../../components/shared/SearchableEmployeeSelect'
 import api from '../../api/axios'
 import { formatDateDdMmmYyyy, formatTimeAmPm, decimalToHmm, formatCurrency } from '../../utils/reportHelpers'
@@ -33,6 +33,7 @@ export default function AttendanceEmployeeReportPage() {
   const [year, setYear] = useState<string>(String(new Date().getFullYear()))
   const [month, setMonth] = useState<string>(String(new Date().getMonth() + 1).padStart(2, '0'))
   const [epfNo, setEpfNo] = useState<string>('')
+  const [plant, setPlant] = useState<string>('')   // '' = all plants
 
   const [customers, setCustomers] = useState<Customer[]>([])
   const [employees, setEmployees] = useState<any[]>([])
@@ -137,13 +138,25 @@ export default function AttendanceEmployeeReportPage() {
     formatCurrency(rows.reduce((sum, a) => sum + (a.totalMealValue || 0), 0)),
   ] : undefined
 
+  // The plant only narrows the Employee list; the report still shows the employee's days at every plant
+  const plantEmployees = plant ? employees.filter(e => plantKey(e.plantCode) === plantKey(plant)) : employees
+  const choosePlant = (code: string) => {
+    setPlant(code)
+    if (code && epfNo && !employees.some(e => (e.epfNo || '').trim() === epfNo.trim() && plantKey(e.plantCode) === plantKey(code))) setEpfNo('')
+  }
+
   const filterControls = (
     <>
+      <div className="flex items-center gap-1.5">
+        <label className="text-xs font-semibold text-slate-600">Plant:</label>
+        <ClientSearch value={plant} onChange={choosePlant} customers={customers} />
+      </div>
+
       <div className="flex items-center gap-1.5 min-w-[280px]">
         <label className="text-xs font-semibold text-slate-600">Employee:</label>
         <SearchableEmployeeSelect
           className="flex-1"
-          employees={employees}
+          employees={plantEmployees}
           customers={customers}
           value={epfNo}
           onChange={epf => setEpfNo(epf || '')}
