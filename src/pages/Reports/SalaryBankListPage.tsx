@@ -6,6 +6,7 @@ import { Printer, Download, RefreshCw, FileSpreadsheet } from 'lucide-react'
 import { downloadBlocksExcel } from '../../utils/reportExcel'
 import ReportFilters, { cleanBusinessCenter, employeeFullName, plantKey, useReportFilters } from '../../components/reports/ReportFilters'
 import api from '../../api/axios'
+import { list as listAllEmployees, Employee } from '../../mocks/employees'
 import { formatCurrency } from '../../utils/reportHelpers'
 import '../../components/reports/a4report.css'
 
@@ -52,6 +53,11 @@ export default function SalaryBankListPage({ kind = 'salary' }: { kind?: 'salary
   const { year, month, businessCenter, plant, employees, customers } = filters
   const [data, setData] = useState<SheetRow[]>([])
   const [loading, setLoading] = useState(false)
+  // Every employee the user can see: the account of someone paid in this center but saved under another center
+  const [allEmployees, setAllEmployees] = useState<Employee[]>([])
+  useEffect(() => {
+    listAllEmployees('ALL').then(setAllEmployees).catch(() => setAllEmployees([]))
+  }, [])
 
   const loadData = async () => {
     setLoading(true)
@@ -90,7 +96,9 @@ export default function SalaryBankListPage({ kind = 'salary' }: { kind?: 'salary
 
   // One list per company, in the same order as the Salary Sheet Total
   const companies = useMemo<Company[]>(() => {
-    const byEpf = new Map(employees.map(e => [(e.epfNo || '').trim().toUpperCase(), e]))
+    // The selected center's employees first; anyone else from the full list
+    const byEpf = new Map(allEmployees.map(e => [(e.epfNo || '').trim().toUpperCase(), e]))
+    employees.forEach(e => byEpf.set((e.epfNo || '').trim().toUpperCase(), e))
     const groups = new Map<string, Company>()
     data.forEach(row => {
       const key = plantKey(row.plantCode)
@@ -109,7 +117,7 @@ export default function SalaryBankListPage({ kind = 'salary' }: { kind?: 'salary
     return Array.from(groups.values())
       .map(c => ({ ...c, lines: c.lines.sort((a, b) => a.name.localeCompare(b.name)) }))
       .sort((a, b) => a.companyName.localeCompare(b.companyName, undefined, { sensitivity: 'base' }))
-  }, [data, employees, plant])
+  }, [data, employees, allEmployees, plant])
 
   // Each company starts on a new page; a long list carries on over the next pages
   const pages = useMemo(() => companies.flatMap(company => {
