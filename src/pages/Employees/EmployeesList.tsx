@@ -269,11 +269,18 @@ export default function EmployeesList() {
   }
 
   // client-side filtering
+  // Number in an Emp No: 91EPF004 -> 4, EPF005 -> 5, E104 -> 104 (no number sorts last)
+  const empNumber = (epf?: string) => {
+    const v = (epf || '').trim().toUpperCase()
+    const digits = v.startsWith('91EPF') ? v.slice(5) : v.startsWith('EPF') ? v.slice(3) : v.replace(/\D/g, '')
+    const n = parseInt(digits.replace(/\D/g, ''), 10)
+    return Number.isNaN(n) ? Number.MAX_SAFE_INTEGER : n
+  }
   const filtered = (rows || []).filter(r => {
     if (!r) return false
     const hay = `${r.epfNo || ''} ${r.firstName || ''} ${r.lastName || ''} ${r.nicNo || ''}`.toLowerCase()
     return hay.includes((q || '').toLowerCase().trim())
-  })
+  }).sort((a, b) => empNumber(a.epfNo) - empNumber(b.epfNo) || String(a.epfNo || '').localeCompare(String(b.epfNo || '')))
 
   const activeBc = localStorage.getItem('hsb_active_bc') || 'ALL'
 
